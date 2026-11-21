@@ -1,6 +1,6 @@
 {
-    "name": "elorack",
-    "short_name": "elorack",
+    "name": "EloRack",
+    "short_name": "EloRack",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
