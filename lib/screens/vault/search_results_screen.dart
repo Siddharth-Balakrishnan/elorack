@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_typography.dart';
 import '../../models/hardware_component.dart';
 import '../../providers/inventory_provider.dart';
 import '../../widgets/glass_background.dart';
@@ -62,234 +63,222 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
       return true;
     }).toList();
 
-    return GlassBackground(
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Top Search Bar Row
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    color: AppColors.textPrimary,
-                    onPressed: () => context.pop(),
-                  ),
-                  Expanded(
-                    child: GlassCard(
-                      borderRadius: 14,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.search_rounded, color: AppColors.textSecondary, size: 20),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              controller: _searchController,
-                              autofocus: widget.initialQuery.isEmpty,
-                              onChanged: (_) => setState(() {}),
-                              decoration: const InputDecoration(
-                                hintText: 'Search components, SKUs, tags...',
-                                hintStyle: TextStyle(fontSize: 13, color: AppColors.textTertiary),
-                                border: InputBorder.none,
-                                contentPadding: EdgeInsets.symmetric(vertical: 10),
-                              ),
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                          ),
-                          if (_searchController.text.isNotEmpty)
-                            IconButton(
-                              icon: const Icon(Icons.clear_rounded, size: 18),
-                              color: AppColors.textSecondary,
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() {});
-                              },
-                            ),
-                          IconButton(
-                            icon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
-                            color: AppColors.primary,
-                            onPressed: () => context.go('/scan'),
-                          ),
-                        ],
-                      ),
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: GlassBackground(
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Top Search Bar Row
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 8, 16, 8),
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      color: AppColors.textPrimary,
+                      onPressed: () => context.pop(),
                     ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Filters Row
-            SizedBox(
-              height: 40,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                children: [
-                  _buildPill(
-                    label: 'In Stock Only',
-                    isSelected: _inStockOnly,
-                    icon: Icons.check_circle_outline_rounded,
-                    onTap: () => setState(() => _inStockOnly = !_inStockOnly),
-                  ),
-                  _buildPill(
-                    label: 'All Categories',
-                    isSelected: _categoryFilter == null,
-                    onTap: () => setState(() => _categoryFilter = null),
-                  ),
-                  ...ComponentCategory.values.map(
-                    (cat) => _buildPill(
-                      label: cat.label,
-                      icon: cat.icon,
-                      isSelected: _categoryFilter == cat,
-                      onTap: () => setState(() => _categoryFilter = cat),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            // Result Count Header
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Text(
-                '${results.length} RESULTS FOUND',
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textSecondary,
-                  letterSpacing: 0.8,
-                ),
-              ),
-            ),
-
-            // Results List
-            Expanded(
-              child: results.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.search_off_rounded,
-                            size: 48,
-                            color: AppColors.textTertiary.withValues(alpha: 0.6),
+                    Expanded(
+                      child: TextField(
+                        controller: _searchController,
+                        autofocus: widget.initialQuery.isEmpty,
+                        onChanged: (_) => setState(() {}),
+                        style: const TextStyle(fontSize: 13.5),
+                        decoration: InputDecoration(
+                          fillColor: AppColors.surface,
+                          hintText: 'Search components, SKUs, tags...',
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: AppColors.border, width: 1),
                           ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'No matching hardware found',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textSecondary,
-                            ),
+                          prefixIcon: const Icon(
+                            Icons.search_rounded,
+                            color: AppColors.textTertiary,
+                            size: 20,
                           ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'Try adjusting your search query or filters',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppColors.textTertiary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                      itemCount: results.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (ctx, index) {
-                        final comp = results[index];
-                        return GlassCard(
-                          borderRadius: 16,
-                          padding: const EdgeInsets.all(12),
-                          onTap: () => context.push('/component/${comp.id}'),
-                          child: Row(
+                          suffixIcon: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Container(
-                                width: 40,
-                                height: 40,
-                                decoration: BoxDecoration(
-                                  color: comp.category.badgeBg,
-                                  borderRadius: BorderRadius.circular(12),
+                              if (_searchController.text.isNotEmpty)
+                                IconButton(
+                                  icon: const Icon(Icons.clear_rounded, size: 18),
+                                  color: AppColors.textSecondary,
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() {});
+                                  },
                                 ),
-                                child: Icon(
-                                  comp.category.icon,
-                                  color: comp.category.color,
-                                  size: 22,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      comp.name,
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.textPrimary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '${comp.physicalLocation} • SKU: ${comp.sku}',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.textSecondary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Row(
-                                      children: [
-                                        Text(
-                                          'TOT: ${comp.totalQuantity}',
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppColors.textSecondary,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          'USE: ${comp.inUseQuantity}',
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppColors.warningDark,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          'AVAIL: ${comp.availableQuantity}',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700,
-                                            color: comp.availableQuantity > 0
-                                                ? AppColors.successDark
-                                                : AppColors.danger,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              StatusBadge.stock(
-                                availableQuantity: comp.availableQuantity,
-                                lowStockThreshold: comp.lowStockThreshold,
+                              IconButton(
+                                icon: const Icon(Icons.qr_code_scanner_rounded, size: 19),
+                                color: AppColors.primary,
+                                onPressed: () => context.go('/scan'),
                               ),
                             ],
                           ),
-                        );
-                      },
+                        ),
+                      ),
                     ),
-            ),
-          ],
+                  ],
+                ),
+              ),
+
+              // Filters Row
+              SizedBox(
+                height: 38,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [
+                    _buildPill(
+                      label: 'In Stock Only',
+                      isSelected: _inStockOnly,
+                      icon: Icons.check_circle_outline_rounded,
+                      onTap: () => setState(() => _inStockOnly = !_inStockOnly),
+                    ),
+                    _buildPill(
+                      label: 'All Categories',
+                      isSelected: _categoryFilter == null,
+                      onTap: () => setState(() => _categoryFilter = null),
+                    ),
+                    ...ComponentCategory.values.map(
+                      (cat) => _buildPill(
+                        label: cat.label,
+                        isSelected: _categoryFilter == cat,
+                        onTap: () => setState(() => _categoryFilter = cat),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+
+              // Result Count Header
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                child: Text(
+                  '${results.length} ${results.length == 1 ? 'RESULT' : 'RESULTS'}',
+                  style: AppTypography.tabular(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textTertiary,
+                  ).copyWith(letterSpacing: 0.6),
+                ),
+              ),
+
+              // Results List
+              Expanded(
+                child: results.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.search_off_rounded,
+                              size: 40,
+                              color: AppColors.textTertiary,
+                            ),
+                            const SizedBox(height: 10),
+                            const Text(
+                              'No matching hardware found',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Try adjusting your search query or filters',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textTertiary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                        itemCount: results.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (ctx, index) {
+                          final comp = results[index];
+                          final loc = AppTypography.formatLocation(comp.physicalLocation);
+                          return GlassCard(
+                            borderRadius: 14,
+                            padding: const EdgeInsets.all(12),
+                            onTap: () => context.push('/component/${comp.id}'),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 28,
+                                      height: 28,
+                                      decoration: BoxDecoration(
+                                        color: comp.category.badgeBg,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Icon(
+                                        comp.category.icon,
+                                        color: comp.category.color,
+                                        size: 16,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        comp.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    StatusBadge.stock(
+                                      availableQuantity: comp.availableQuantity,
+                                      lowStockThreshold: comp.lowStockThreshold,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '$loc · ${comp.sku}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTypography.mono(fontSize: 11),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      '${comp.availableQuantity} / ${comp.totalQuantity} avail',
+                                      style: AppTypography.tabular(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: comp.availableQuantity > 0
+                                            ? AppColors.textPrimary
+                                            : AppColors.danger,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -302,18 +291,20 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
     required VoidCallback onTap,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.only(right: 6, top: 2, bottom: 2),
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.primary : Colors.white.withValues(alpha: 0.8),
+            color: isSelected ? AppColors.primary : AppColors.surface,
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
-              color: isSelected ? AppColors.primary : Colors.white.withValues(alpha: 0.9),
+              color: isSelected ? AppColors.primary : AppColors.border,
+              width: 1,
             ),
           ),
+          alignment: Alignment.center,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -328,9 +319,9 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color: isSelected ? Colors.white : AppColors.textPrimary,
+                  color: isSelected ? Colors.white : AppColors.textSecondary,
                 ),
               ),
             ],

@@ -11,6 +11,7 @@ import '../screens/vault/intake_component_screen.dart';
 import '../screens/vault/search_results_screen.dart';
 import '../screens/vault/vault_explorer_screen.dart';
 import '../widgets/glass_bottom_nav.dart';
+import '../widgets/quick_add_sheet.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -37,7 +38,11 @@ class AppRouter {
                 );
               },
               onAddPressed: () {
-                context.push('/component/new');
+                QuickAddSheet.show(
+                  context,
+                  onAddComponent: () => context.push('/component/new'),
+                  onAddProject: () => context.push('/project/new'),
+                );
               },
             ),
           );

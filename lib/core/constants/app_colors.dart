@@ -3,48 +3,52 @@ import 'package:flutter/material.dart';
 class AppColors {
   AppColors._();
 
-  // Canvas & Background
-  static const Color background = Color(0xFFF3F7FC);
-  static const Color orbTopLeft = Color(0xFFCFE4FF);
-  static const Color orbMidRight = Color(0xFFDDF3FF);
-  static const Color orbBottomLeft = Color(0xFFE4E7FF);
+  // Canvas & Surfaces (Daylight Instrument)
+  static const Color background = Color(0xFFF7F8FA);
+  static const Color surface = Color(0xFFFFFFFF);
+  static const Color surfaceMuted = Color(0xFFF1F5F9);
+  static const Color border = Color(0xFFE6E9EF);
+  static const Color borderSubtle = Color(0xFFEEF1F6);
 
-  // Glass tokens
-  static final Color glassFill = Colors.white.withValues(alpha: 0.72);
-  static final Color glassBorder = Colors.white.withValues(alpha: 0.90);
-  static final Color glassCardShadow = const Color(0xFF0F172A).withValues(alpha: 0.05);
+  // Kept for backwards compatibility across existing references
+  static const Color glassFill = surface;
+  static const Color glassBorder = border;
+  static final Color glassCardShadow = const Color(0xFF0F172A).withValues(alpha: 0.06);
 
-  // Brand Accent
-  static const Color primary = Color(0xFF1472E6); // Electric Cobalt
-  static const Color primaryDark = Color(0xFF0D54AC);
-  static const Color primaryLight = Color(0xFFE6F0FD);
+  // Brand Accent (Single Cobalt Blue)
+  static const Color primary = Color(0xFF2563EB);
+  static const Color primaryDark = Color(0xFF1D4ED8);
+  static const Color primaryLight = Color(0xFFEFF6FF);
 
-  // Text colors
-  static const Color textPrimary = Color(0xFF0F172A); // Deep Slate
-  static const Color textSecondary = Color(0xFF64748B); // Cool Gray
+  // Text Hierarchy
+  static const Color textPrimary = Color(0xFF0F172A);
+  static const Color textSecondary = Color(0xFF475569);
+  static const Color textSubtitle = Color(0xFF64748B);
   static const Color textTertiary = Color(0xFF94A3B8);
 
-  // Semantic status colors
-  static const Color success = Color(0xFF10B981); // Emerald
+  // Switches / Controls
+  static const Color trackInactive = Color(0xFFE2E8F0);
+
+  // Semantic Status Tints
+  static const Color success = Color(0xFF047857);
   static const Color successBadge = Color(0xFFECFDF5);
-  static const Color successDark = Color(0xFF065F46);
+  static const Color successDark = Color(0xFF047857);
 
-  static const Color warning = Color(0xFFF59E0B); // Amber
+  static const Color warning = Color(0xFFB45309);
   static const Color warningBadge = Color(0xFFFFFBEB);
-  static const Color warningDark = Color(0xFF92400E);
+  static const Color warningDark = Color(0xFFB45309);
 
-  static const Color danger = Color(0xFFEF4444); // Crimson
+  static const Color danger = Color(0xFFB91C1C);
   static const Color dangerBadge = Color(0xFFFEF2F2);
-  static const Color dangerDark = Color(0xFF991B1B);
+  static const Color dangerDark = Color(0xFFB91C1C);
 
-  // Category Accent Colors
-  static const Color catMicrocontroller = Color(0xFF3B82F6);
-  static const Color catSensor = Color(0xFF10B981);
-  static const Color catActuator = Color(0xFF8B5CF6);
-  static const Color catCommunication = Color(0xFF06B6D4);
-  static const Color catPower = Color(0xFFF59E0B);
-  static const Color catDisplay = Color(0xFFEC4899);
-  static const Color catPassives = Color(0xFF64748B);
-  static const Color catMisc = Color(0xFF6366F1);
+  // Restrained Category Accent Colors
+  static const Color catMicrocontroller = Color(0xFF2563EB);
+  static const Color catSensor = Color(0xFF047857);
+  static const Color catActuator = Color(0xFF6D28D9);
+  static const Color catCommunication = Color(0xFF0E7490);
+  static const Color catPower = Color(0xFFB45309);
+  static const Color catDisplay = Color(0xFFBE185D);
+  static const Color catPassives = Color(0xFF475569);
+  static const Color catMisc = Color(0xFF4338CA);
 }
-

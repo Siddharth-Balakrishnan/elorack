@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_typography.dart';
 import '../../models/hardware_project.dart';
 import '../../providers/project_provider.dart';
 import '../../widgets/glass_background.dart';
@@ -39,13 +40,13 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
   bool _isSaving = false;
 
   final List<Map<String, dynamic>> _iconPresets = [
-    {'key': 'iot', 'icon': Icons.cloud_sync_rounded, 'label': 'IoT / Cloud'},
-    {'key': 'drone', 'icon': Icons.flight_takeoff_rounded, 'label': 'Drone / Flight'},
-    {'key': 'gaming', 'icon': Icons.sports_esports_rounded, 'label': 'Gaming / Retro'},
+    {'key': 'iot', 'icon': Icons.cloud_sync_rounded, 'label': 'IoT'},
+    {'key': 'drone', 'icon': Icons.flight_takeoff_rounded, 'label': 'Drone'},
+    {'key': 'gaming', 'icon': Icons.sports_esports_rounded, 'label': 'Gaming'},
     {'key': 'robotics', 'icon': Icons.smart_toy_rounded, 'label': 'Robotics'},
     {'key': 'automation', 'icon': Icons.settings_remote_rounded, 'label': 'Automation'},
     {'key': 'wearable', 'icon': Icons.watch_rounded, 'label': 'Wearable'},
-    {'key': 'audio', 'icon': Icons.graphic_eq_rounded, 'label': 'Audio / DSP'},
+    {'key': 'audio', 'icon': Icons.graphic_eq_rounded, 'label': 'Audio'},
   ];
 
   @override
@@ -160,7 +161,6 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
         context.pop();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: AppColors.textPrimary,
             content: Text(
               widget.editProjectId != null
                   ? 'Updated project ${_nameController.text}.'
@@ -189,44 +189,42 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
   Widget build(BuildContext context) {
     final isEdit = widget.editProjectId != null;
 
-    return GlassBackground(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          title: Text(isEdit ? 'Edit Project' : 'New Project'),
-          leading: IconButton(
-            icon: const Icon(Icons.close_rounded),
-            onPressed: () => context.pop(),
-          ),
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: Text(isEdit ? 'Edit Project' : 'New Project'),
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          onPressed: () => context.pop(),
         ),
-        body: Form(
+      ),
+      body: GlassBackground(
+        child: Form(
           key: _formKey,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
             children: [
               // Basic Information Card
               GlassCard(
-                borderRadius: 20,
+                borderRadius: 16,
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'BASIC INFORMATION',
+                      'Basic Information',
                       style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
-                        letterSpacing: 0.6,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     TextFormField(
                       controller: _nameController,
                       decoration: const InputDecoration(
                         labelText: 'Project Name *',
                         hintText: 'e.g. Smart Garden IoT',
-                        border: OutlineInputBorder(),
                       ),
                       validator: (val) =>
                           val == null || val.trim().isEmpty ? 'Required' : null,
@@ -238,47 +236,46 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
                       decoration: const InputDecoration(
                         labelText: 'Description *',
                         hintText: 'Objectives, hardware scope, and testing goals...',
-                        border: OutlineInputBorder(),
                       ),
                       validator: (val) =>
                           val == null || val.trim().isEmpty ? 'Required' : null,
                     ),
                     const SizedBox(height: 16),
-
                     const Text(
-                      'Preset Category Icon',
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      'Category Icon',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12.5,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+                      spacing: 6,
+                      runSpacing: 6,
                       children: _iconPresets.map((preset) {
                         final isSelected = _categoryIconKey == preset['key'];
                         return GestureDetector(
                           onTap: () => setState(() => _categoryIconKey = preset['key'] as String),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                             decoration: BoxDecoration(
-                              color: isSelected ? AppColors.primary : Colors.white.withValues(alpha: 0.8),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: isSelected ? AppColors.primary : AppColors.glassBorder,
-                              ),
+                              color: isSelected ? AppColors.primary : AppColors.surfaceMuted,
+                              borderRadius: BorderRadius.circular(10),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
                                   preset['icon'] as IconData,
-                                  size: 16,
-                                  color: isSelected ? Colors.white : AppColors.textPrimary,
+                                  size: 14,
+                                  color: isSelected ? Colors.white : AppColors.textSecondary,
                                 ),
-                                const SizedBox(width: 6),
+                                const SizedBox(width: 5),
                                 Text(
                                   preset['label'] as String,
                                   style: TextStyle(
-                                    fontSize: 11,
+                                    fontSize: 11.5,
                                     fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                                     color: isSelected ? Colors.white : AppColors.textPrimary,
                                   ),
@@ -292,53 +289,51 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
 
               // Schedule & Priority Card
               GlassCard(
-                borderRadius: 20,
+                borderRadius: 16,
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'SCHEDULE & STATUS',
+                      'Schedule & Status',
                       style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
-                        letterSpacing: 0.6,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        // Date picker using exact same filled InputDecorator chrome as TextFields & dropdowns
                         Expanded(
                           child: InkWell(
                             onTap: _pickTargetDate,
                             borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.7),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: AppColors.glassBorder),
+                            child: InputDecorator(
+                              decoration: const InputDecoration(
+                                labelText: 'Target Date',
+                                suffixIcon: Icon(
+                                  Icons.calendar_today_outlined,
+                                  size: 16,
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Target Date',
-                                    style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    _targetDate != null
-                                        ? DateFormat('dd/MM/yyyy').format(_targetDate!)
-                                        : 'Select Date',
-                                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                                  ),
-                                ],
+                              child: Text(
+                                _targetDate != null
+                                    ? DateFormat('dd/MM/yyyy').format(_targetDate!)
+                                    : 'Select date',
+                                style: AppTypography.tabular(
+                                  fontSize: 13.5,
+                                  color: _targetDate != null
+                                      ? AppColors.textPrimary
+                                      : AppColors.textTertiary,
+                                ),
                               ),
                             ),
                           ),
@@ -349,7 +344,6 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
                             initialValue: _priority,
                             decoration: const InputDecoration(
                               labelText: 'Priority',
-                              border: OutlineInputBorder(),
                             ),
                             items: ProjectPriority.values.map((p) {
                               return DropdownMenuItem(
@@ -367,7 +361,6 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
                       initialValue: _status,
                       decoration: const InputDecoration(
                         labelText: 'Current Status',
-                        border: OutlineInputBorder(),
                       ),
                       items: ProjectStatus.values.map((s) {
                         return DropdownMenuItem(
@@ -378,18 +371,24 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
                       onChanged: (s) => setState(() => _status = s ?? _status),
                     ),
                     const SizedBox(height: 16),
-
-                    // Completion % Slider
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
                           'Completion Progress',
-                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w500,
+                            fontSize: 13,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                         Text(
                           '$_completionPercent%',
-                          style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary),
+                          style: AppTypography.tabular(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
                         ),
                       ],
                     ),
@@ -397,35 +396,32 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
                       value: _completionPercent.toDouble(),
                       min: 0,
                       max: 100,
-                      divisions: 20,
-                      activeColor: AppColors.primary,
-                      onChanged: (v) => setState(() => _completionPercent = v.toInt()),
+                      onChanged: (v) => setState(() => _completionPercent = v.round()),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
 
-              // Team Members Card (NO PHOTO UPLOADS - Names/Initials only)
+              // Team Members Card
               GlassCard(
-                borderRadius: 20,
+                borderRadius: 16,
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'TEAM MEMBERS (NAMES ONLY)',
+                      'Team Members',
                       style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
-                        letterSpacing: 0.6,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     const Text(
-                      'Add engineers, makers, and contributors by name',
-                      style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                      'Add engineers and contributors by name',
+                      style: TextStyle(fontSize: 12, color: AppColors.textSubtitle),
                     ),
                     const SizedBox(height: 12),
                     Row(
@@ -435,17 +431,22 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
                             controller: _memberInputController,
                             decoration: const InputDecoration(
                               hintText: 'Enter teammate name',
-                              border: OutlineInputBorder(),
-                              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                             ),
                             onSubmitted: (_) => _addTeamMember(),
                           ),
                         ),
                         const SizedBox(width: 8),
-                        IconButton.filled(
+                        IconButton(
                           onPressed: _addTeamMember,
-                          style: IconButton.styleFrom(backgroundColor: AppColors.primary),
-                          icon: const Icon(Icons.add, color: Colors.white),
+                          style: IconButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(44, 44),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          icon: const Icon(Icons.add_rounded, size: 20),
                         ),
                       ],
                     ),
@@ -453,7 +454,7 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
                     if (_teamMembers.isEmpty)
                       const Text(
                         'No team members assigned yet.',
-                        style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                        style: TextStyle(fontSize: 12, color: AppColors.textSubtitle),
                       )
                     else
                       Wrap(
@@ -461,21 +462,34 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
                         runSpacing: 8,
                         children: _teamMembers.map((member) {
                           return Chip(
-                            backgroundColor: Colors.white.withValues(alpha: 0.8),
-                            side: BorderSide(color: AppColors.glassBorder),
+                            backgroundColor: AppColors.surfaceMuted,
+                            side: BorderSide.none,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(999),
+                            ),
                             avatar: CircleAvatar(
                               backgroundColor: AppColors.primaryLight,
                               child: Text(
                                 member.isNotEmpty ? member[0].toUpperCase() : '?',
                                 style: const TextStyle(
-                                  fontSize: 11,
+                                  fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.primary,
                                 ),
                               ),
                             ),
-                            label: Text(member, style: const TextStyle(fontSize: 12)),
-                            deleteIcon: const Icon(Icons.close, size: 14),
+                            label: Text(
+                              member,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            deleteIcon: const Icon(
+                              Icons.close_rounded,
+                              size: 15,
+                              color: AppColors.textSecondary,
+                            ),
                             onDeleted: () {
                               setState(() => _teamMembers.remove(member));
                             },
@@ -488,41 +502,36 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
             ],
           ),
         ),
-        bottomSheet: Container(
-          padding: const EdgeInsets.all(16),
-          color: AppColors.background.withValues(alpha: 0.95),
-          child: SafeArea(
-            top: false,
+      ),
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          border: Border(top: BorderSide(color: AppColors.border, width: 1)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: Row(
               children: [
                 Expanded(
                   child: OutlinedButton(
                     onPressed: () => context.pop(),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    ),
                     child: const Text('Cancel'),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   flex: 2,
                   child: ElevatedButton(
                     onPressed: _isSaving ? null : _saveProject,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      elevation: 0,
-                    ),
                     child: _isSaving
-                        ? const CircularProgressIndicator(color: Colors.white)
-                        : Text(
-                            isEdit ? 'Save Changes' : 'Create Project',
-                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                          ),
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                          )
+                        : Text(isEdit ? 'Save Changes' : 'Create Project'),
                   ),
                 ),
               ],

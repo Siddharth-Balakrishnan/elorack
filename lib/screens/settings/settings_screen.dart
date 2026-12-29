@@ -20,32 +20,27 @@ class SettingsScreen extends StatelessWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('Edit Profile'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: nameController,
-              decoration: const InputDecoration(
-                labelText: 'Full Name',
-                border: OutlineInputBorder(),
-              ),
+              decoration: const InputDecoration(labelText: 'Full Name'),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: emailController,
-              decoration: const InputDecoration(
-                labelText: 'Email Address',
-                border: OutlineInputBorder(),
-              ),
+              decoration: const InputDecoration(labelText: 'Email Address'),
             ),
           ],
         ),
         actions: [
-          TextButton(
+          OutlinedButton(
             onPressed: () => Navigator.pop(ctx),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            ),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
@@ -57,8 +52,7 @@ class SettingsScreen extends StatelessWidget {
               if (ctx.mounted) Navigator.pop(ctx);
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
             ),
             child: const Text('Save'),
           ),
@@ -77,12 +71,13 @@ class SettingsScreen extends StatelessWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: [
-            Icon(isJson ? Icons.data_object_rounded : Icons.table_chart_rounded,
-                color: AppColors.primary),
+            Icon(
+              isJson ? Icons.data_object_rounded : Icons.table_chart_outlined,
+              color: AppColors.primary,
+              size: 20,
+            ),
             const SizedBox(width: 8),
             Text(isJson ? 'JSON Export' : 'CSV Export'),
           ],
@@ -93,20 +88,30 @@ class SettingsScreen extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('File: $fileName', style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text(
+                fileName,
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                ),
+              ),
               const SizedBox(height: 8),
               Container(
                 height: 220,
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: AppColors.background,
+                  color: AppColors.surfaceMuted,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.glassBorder),
                 ),
                 child: SingleChildScrollView(
                   child: SelectableText(
                     data,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 11,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                 ),
               ),
@@ -114,8 +119,11 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
         actions: [
-          TextButton(
+          OutlinedButton(
             onPressed: () => Navigator.pop(ctx),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            ),
             child: const Text('Close'),
           ),
           ElevatedButton.icon(
@@ -123,14 +131,13 @@ class SettingsScreen extends StatelessWidget {
               Clipboard.setData(ClipboardData(text: data));
               Navigator.pop(ctx);
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Copied $fileName to clipboard!')),
+                SnackBar(content: Text('Copied $fileName to clipboard.')),
               );
             },
-            icon: const Icon(Icons.copy_rounded, size: 16),
-            label: const Text('Copy to Clipboard'),
+            icon: const Icon(Icons.copy_rounded, size: 15),
+            label: const Text('Copy'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             ),
           ),
         ],
@@ -142,15 +149,16 @@ class SettingsScreen extends StatelessWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('Reset Demo Data?'),
         content: const Text(
-          'This will restore all pre-seeded electronic components, projects, and transactions. Any custom modifications will be replaced.',
+          'This will restore all pre-seeded electronic components, projects, and transactions. Custom modifications will be replaced.',
         ),
         actions: [
-          TextButton(
+          OutlinedButton(
             onPressed: () => Navigator.pop(ctx),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            ),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
@@ -167,7 +175,7 @@ class SettingsScreen extends StatelessWidget {
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.danger,
-              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
             ),
             child: const Text('Reset Data'),
           ),
@@ -180,40 +188,27 @@ class SettingsScreen extends StatelessWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(Icons.memory_rounded, color: Colors.white, size: 18),
-            ),
-            const SizedBox(width: 10),
-            const Text('About EloRack'),
-          ],
-        ),
+        title: const Text('About EloRack'),
         content: const Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'EloRack v1.0.0',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 15,
+                color: AppColors.textPrimary,
+              ),
             ),
             SizedBox(height: 6),
             Text(
-              'A production-structured, offline-first mobile app for tracking physical electronic hardware components, storage bin locations, technical specs, and project-based stock checkouts/returns.',
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.4),
-            ),
-            SizedBox(height: 12),
-            Text(
-              'Light Theme Frosted Glassmorphism • Zero File Uploads • Local Persistence',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.primary),
+              'An offline-first hardware workbench for tracking physical electronic components, storage bin locations, technical specs, and project allocations.',
+              style: TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+                height: 1.45,
+              ),
             ),
           ],
         ),
@@ -221,8 +216,7 @@ class SettingsScreen extends StatelessWidget {
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
             ),
             child: const Text('OK'),
           ),
@@ -239,58 +233,46 @@ class SettingsScreen extends StatelessWidget {
       child: SafeArea(
         bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            14,
+            16,
+            120 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
-            // Header
-            Row(
+            // Clean typographic header (no square icon badge)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryDark,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.tune_rounded,
-                    color: Colors.white,
-                    size: 22,
-                  ),
+                Text(
+                  'Settings',
+                  style: Theme.of(context).textTheme.displayMedium,
                 ),
-                const SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Settings',
-                      style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                    Text(
-                      'App Preferences & Storage',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
+                const SizedBox(height: 1),
+                Text(
+                  'App preferences & local storage',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontSize: 13,
+                        color: AppColors.textSubtitle,
+                      ),
                 ),
               ],
             ),
             const SizedBox(height: 16),
 
-            // Account Glass Card (NO PHOTO UPLOAD - initials avatar)
+            // Account Card
             GlassCard(
-              borderRadius: 20,
-              padding: const EdgeInsets.all(16),
+              borderRadius: 16,
+              padding: const EdgeInsets.all(14),
               child: Row(
                 children: [
                   CircleAvatar(
-                    radius: 26,
+                    radius: 23,
                     backgroundColor: AppColors.primaryLight,
                     child: Text(
                       settings.userInitials,
                       style: const TextStyle(
-                        fontSize: 18,
+                        fontSize: 15,
                         fontWeight: FontWeight.w700,
                         color: AppColors.primary,
                       ),
@@ -304,90 +286,112 @@ class SettingsScreen extends StatelessWidget {
                         Text(
                           settings.userName,
                           style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
                             color: AppColors.textPrimary,
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 1),
                         Text(
                           settings.userEmail,
                           style: const TextStyle(
-                            fontSize: 13,
-                            color: AppColors.textSecondary,
+                            fontSize: 12.5,
+                            color: AppColors.textSubtitle,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  IconButton.filledTonal(
+                  IconButton(
                     onPressed: () => _showEditProfileDialog(context),
+                    tooltip: 'Edit profile',
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppColors.surfaceMuted,
+                      foregroundColor: AppColors.textPrimary,
+                      minimumSize: const Size(38, 38),
+                    ),
                     icon: const Icon(Icons.edit_outlined, size: 18),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
-            // Inventory Control Glass Card
+            // Inventory Controls Card
             GlassCard(
-              borderRadius: 20,
-              padding: const EdgeInsets.all(16),
+              borderRadius: 16,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'INVENTORY CONTROLS',
+                    'Inventory Controls',
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
-                      letterSpacing: 0.6,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Low Stock Alerts', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                    subtitle: const Text('Show badges and notification alerts when components fall below threshold', style: TextStyle(fontSize: 11)),
+                    title: const Text(
+                      'Low Stock Alerts',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+                    ),
+                    subtitle: const Text(
+                      'Show notification badge when parts fall below threshold',
+                      style: TextStyle(fontSize: 11.5, color: AppColors.textSubtitle),
+                    ),
                     value: settings.lowStockAlerts,
                     onChanged: (v) => settings.setLowStockAlerts(v),
                   ),
-                  const Divider(height: 8),
+                  const Divider(height: 1),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Auto-sync Database', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                    subtitle: const Text('Instantly write stock changes to local persistent storage', style: TextStyle(fontSize: 11)),
+                    title: const Text(
+                      'Auto-sync Database',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+                    ),
+                    subtitle: const Text(
+                      'Instantly write stock changes to local storage',
+                      style: TextStyle(fontSize: 11.5, color: AppColors.textSubtitle),
+                    ),
                     value: settings.autoSync,
                     onChanged: (v) => settings.setAutoSync(v),
                   ),
-                  const Divider(height: 8),
+                  const Divider(height: 1),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Barcode Scanner Vibration', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                    subtitle: const Text('Trigger haptic feedback on successful hardware SKU detection', style: TextStyle(fontSize: 11)),
+                    title: const Text(
+                      'Scanner Haptic Feedback',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+                    ),
+                    subtitle: const Text(
+                      'Vibrate briefly on barcode or SKU detection',
+                      style: TextStyle(fontSize: 11.5, color: AppColors.textSubtitle),
+                    ),
                     value: settings.barcodeVibrate,
                     onChanged: (v) => settings.setBarcodeVibrate(v),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
-            // Data Management Glass Card
+            // Data Management Card
             GlassCard(
-              borderRadius: 20,
+              borderRadius: 16,
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'DATA MANAGEMENT',
+                    'Data Management',
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
-                      letterSpacing: 0.6,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -398,10 +402,6 @@ class SettingsScreen extends StatelessWidget {
                           onPressed: () => _showExportDialog(context, isJson: false),
                           icon: const Icon(Icons.table_chart_outlined, size: 16),
                           label: const Text('Export CSV'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.textPrimary,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -410,53 +410,51 @@ class SettingsScreen extends StatelessWidget {
                           onPressed: () => _showExportDialog(context, isJson: true),
                           icon: const Icon(Icons.data_object_rounded, size: 16),
                           label: const Text('Export JSON'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.textPrimary,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
                       onPressed: () => _showResetDemoDialog(context),
-                      icon: const Icon(Icons.restart_alt_rounded, size: 16, color: AppColors.danger),
-                      label: const Text('Reset Demo Data', style: TextStyle(color: AppColors.danger)),
+                      icon: const Icon(Icons.restart_alt_rounded, size: 16),
+                      label: const Text('Reset Demo Data'),
                       style: OutlinedButton.styleFrom(
-                        side: BorderSide(color: AppColors.danger.withValues(alpha: 0.4)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        backgroundColor: AppColors.dangerBadge,
+                        foregroundColor: AppColors.dangerDark,
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
             // App Preferences & About
             GlassCard(
-              borderRadius: 20,
-              padding: const EdgeInsets.all(16),
+              borderRadius: 16,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'APP PREFERENCES',
+                    'App Preferences',
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
-                      letterSpacing: 0.6,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Theme Style', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                      const Text(
+                        'Theme Style',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                      ),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
@@ -464,38 +462,68 @@ class SettingsScreen extends StatelessWidget {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: const Text(
-                          'Light Frosted Glass',
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.primary),
+                          'Light',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const Divider(height: 18),
+                  const Divider(height: 22),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Default Currency', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                      const Text(
+                        'Default Currency',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                      ),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppColors.surfaceMuted,
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppColors.glassBorder),
                         ),
                         child: Text(
                           'INR (${settings.currencySymbol})',
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const Divider(height: 18),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('About EloRack', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                    subtitle: const Text('Version 1.0.0 (Production Build)', style: TextStyle(fontSize: 11)),
-                    trailing: const Icon(Icons.info_outline_rounded, size: 18, color: AppColors.primary),
+                  const Divider(height: 22),
+                  InkWell(
                     onTap: () => _showAboutDialog(context),
+                    borderRadius: BorderRadius.circular(8),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'About EloRack',
+                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                                ),
+                                Text(
+                                  'Version 1.0.0',
+                                  style: TextStyle(fontSize: 11.5, color: AppColors.textSubtitle),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.info_outline_rounded, size: 18, color: AppColors.textTertiary),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -506,4 +534,3 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 }
-

@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
 
@@ -16,64 +15,53 @@ class GlassBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.08),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: Container(
-            height: 68,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.85),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.95),
-                width: 1.5,
-              ),
+    return SafeArea(
+      top: false,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        height: 64,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: AppColors.border, width: 1),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0F172A).withValues(alpha: 0.08),
+              blurRadius: 20,
+              offset: const Offset(0, 6),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _buildNavItem(
-                  index: 0,
-                  label: 'Vault',
-                  icon: Icons.inventory_2_outlined,
-                  activeIcon: Icons.inventory_2_rounded,
-                ),
-                _buildNavItem(
-                  index: 1,
-                  label: 'Projects',
-                  icon: Icons.folder_outlined,
-                  activeIcon: Icons.folder_rounded,
-                ),
-                _buildCenterFab(),
-                _buildNavItem(
-                  index: 2,
-                  label: 'Scan',
-                  icon: Icons.qr_code_scanner_outlined,
-                  activeIcon: Icons.qr_code_scanner_rounded,
-                ),
-                _buildNavItem(
-                  index: 3,
-                  label: 'Settings',
-                  icon: Icons.tune_outlined,
-                  activeIcon: Icons.tune_rounded,
-                ),
-              ],
+          ],
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            _buildNavItem(
+              index: 0,
+              label: 'Vault',
+              icon: Icons.inventory_2_outlined,
+              activeIcon: Icons.inventory_2_rounded,
             ),
-          ),
+            _buildNavItem(
+              index: 1,
+              label: 'Projects',
+              icon: Icons.folder_outlined,
+              activeIcon: Icons.folder_rounded,
+            ),
+            _buildCenterFab(),
+            _buildNavItem(
+              index: 2,
+              label: 'Scan',
+              icon: Icons.qr_code_scanner_outlined,
+              activeIcon: Icons.qr_code_scanner_rounded,
+            ),
+            _buildNavItem(
+              index: 3,
+              label: 'Settings',
+              icon: Icons.tune_outlined,
+              activeIcon: Icons.tune_rounded,
+            ),
+          ],
         ),
       ),
     );
@@ -89,25 +77,25 @@ class GlassBottomNav extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         onTap: () => onTabSelected(index),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? AppColors.primary.withValues(alpha: 0.12)
+                      ? AppColors.primary.withValues(alpha: 0.10)
                       : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
                   isSelected ? activeIcon : icon,
-                  size: 22,
+                  size: 21,
                   color: isSelected ? AppColors.primary : AppColors.textSecondary,
                 ),
               ),
@@ -115,7 +103,7 @@ class GlassBottomNav extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: 10.5,
                   fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                   color: isSelected ? AppColors.primary : AppColors.textSecondary,
                 ),
@@ -128,29 +116,29 @@ class GlassBottomNav extends StatelessWidget {
   }
 
   Widget _buildCenterFab() {
-    return GestureDetector(
-      onTap: onAddPressed,
-      child: Container(
-        width: 48,
-        height: 48,
-        decoration: BoxDecoration(
+    return Semantics(
+      button: true,
+      label: 'Quick add component or project',
+      child: Tooltip(
+        message: 'Quick Add',
+        child: Material(
           color: AppColors.primary,
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.35),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
+          shape: const CircleBorder(),
+          child: InkWell(
+            onTap: onAddPressed,
+            customBorder: const CircleBorder(),
+            child: const SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(
+                Icons.add_rounded,
+                color: Colors.white,
+                size: 24,
+              ),
             ),
-          ],
-        ),
-        child: const Icon(
-          Icons.add_rounded,
-          color: Colors.white,
-          size: 28,
+          ),
         ),
       ),
     );
   }
 }
-

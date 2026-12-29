@@ -15,8 +15,8 @@ class StatusBadge extends StatelessWidget {
     required this.textColor,
     required this.backgroundColor,
     this.icon,
-    this.fontSize = 11,
-    this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    this.fontSize = 10.5,
+    this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
   });
 
   factory StatusBadge.stock({
@@ -28,21 +28,18 @@ class StatusBadge extends StatelessWidget {
         label: 'Out of Stock',
         textColor: AppColors.dangerDark,
         backgroundColor: AppColors.dangerBadge,
-        icon: Icons.error_outline_rounded,
       );
     } else if (availableQuantity <= lowStockThreshold) {
       return const StatusBadge(
         label: 'Low Stock',
         textColor: AppColors.warningDark,
         backgroundColor: AppColors.warningBadge,
-        icon: Icons.warning_amber_rounded,
       );
     } else {
       return const StatusBadge(
         label: 'In Stock',
         textColor: AppColors.successDark,
         backgroundColor: AppColors.successBadge,
-        icon: Icons.check_circle_outline_rounded,
       );
     }
   }
@@ -78,7 +75,7 @@ class StatusBadge extends StatelessWidget {
     return StatusBadge(
       label: text,
       textColor: AppColors.textSecondary,
-      backgroundColor: AppColors.textTertiary.withValues(alpha: 0.15),
+      backgroundColor: AppColors.surfaceMuted,
       icon: icon,
     );
   }
@@ -90,17 +87,13 @@ class StatusBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: backgroundColor,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: textColor.withValues(alpha: 0.2),
-          width: 0.8,
-        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: fontSize + 2, color: textColor),
-            const SizedBox(width: 4),
+            Icon(icon, size: fontSize + 1.5, color: textColor),
+            const SizedBox(width: 3.5),
           ],
           Text(
             label,
@@ -108,7 +101,7 @@ class StatusBadge extends StatelessWidget {
               fontSize: fontSize,
               fontWeight: FontWeight.w600,
               color: textColor,
-              height: 1.1,
+              height: 1.15,
             ),
           ),
         ],
@@ -116,4 +109,3 @@ class StatusBadge extends StatelessWidget {
     );
   }
 }
-

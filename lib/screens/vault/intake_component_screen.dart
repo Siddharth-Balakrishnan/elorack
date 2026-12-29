@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_typography.dart';
 import '../../models/hardware_component.dart';
 import '../../providers/inventory_provider.dart';
 import '../../widgets/glass_background.dart';
@@ -49,7 +50,7 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
     _nameController = TextEditingController();
     _skuController = TextEditingController(text: widget.initialSku ?? '');
     _subtitleController = TextEditingController();
-    _locationController = TextEditingController(text: 'Bin A1 • Shelf 1');
+    _locationController = TextEditingController(text: 'Bin A1 · S1');
     _lowStockController = TextEditingController(text: '5');
     _vendorController = TextEditingController();
     _unitPriceController = TextEditingController();
@@ -102,6 +103,58 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
     final prefix = _selectedCategory.name.substring(0, 3).toUpperCase();
     final randomSuffix = (100 + (DateTime.now().millisecondsSinceEpoch % 900)).toString();
     _skuController.text = '$prefix-$randomSuffix';
+  }
+
+  Future<void> _showQuantityInputDialog() async {
+    final controller = TextEditingController(text: '$_totalQuantity');
+    final result = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Set Total Quantity'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          autofocus: true,
+          style: AppTypography.tabular(fontSize: 16, fontWeight: FontWeight.w600),
+          decoration: const InputDecoration(
+            labelText: 'Physical count in stock',
+            hintText: 'e.g. 250',
+          ),
+          onSubmitted: (val) {
+            final parsed = int.tryParse(val.trim());
+            if (parsed != null && parsed >= 1) {
+              Navigator.pop(ctx, parsed);
+            }
+          },
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.pop(ctx),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            ),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final parsed = int.tryParse(controller.text.trim());
+              if (parsed != null && parsed >= 1) {
+                Navigator.pop(ctx, parsed);
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            ),
+            child: const Text('Set'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+
+    if (result != null && mounted) {
+      setState(() => _totalQuantity = result);
+    }
   }
 
   void _addSpecRow([String key = '', String value = '']) {
@@ -224,7 +277,6 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
         context.pop();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: AppColors.textPrimary,
             content: Text(
               widget.editComponentId != null
                   ? 'Updated ${_nameController.text}.'
@@ -253,44 +305,42 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
   Widget build(BuildContext context) {
     final isEdit = widget.editComponentId != null;
 
-    return GlassBackground(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          title: Text(isEdit ? 'Edit Component' : 'New Component'),
-          leading: IconButton(
-            icon: const Icon(Icons.close_rounded),
-            onPressed: () => context.pop(),
-          ),
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: Text(isEdit ? 'Edit Component' : 'New Component'),
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          onPressed: () => context.pop(),
         ),
-        body: Form(
+      ),
+      body: GlassBackground(
+        child: Form(
           key: _formKey,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
             children: [
-              // Essentials Glass Card
+              // Essentials Card
               GlassCard(
-                borderRadius: 20,
+                borderRadius: 16,
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'ESSENTIAL INFORMATION',
+                      'Essential Information',
                       style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
-                        letterSpacing: 0.6,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     TextFormField(
                       controller: _nameController,
                       decoration: const InputDecoration(
                         labelText: 'Component Name *',
                         hintText: 'e.g. ESP32-WROOM-32D',
-                        border: OutlineInputBorder(),
                       ),
                       validator: (val) =>
                           val == null || val.trim().isEmpty ? 'Required' : null,
@@ -301,20 +351,31 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                         Expanded(
                           child: TextFormField(
                             controller: _skuController,
+                            style: AppTypography.mono(
+                              fontSize: 13,
+                              color: AppColors.textPrimary,
+                            ),
                             decoration: const InputDecoration(
                               labelText: 'SKU / Barcode ID *',
                               hintText: 'e.g. MCU-ESP32-32D',
-                              border: OutlineInputBorder(),
                             ),
                             validator: (val) =>
                                 val == null || val.trim().isEmpty ? 'Required' : null,
                           ),
                         ),
                         const SizedBox(width: 8),
-                        IconButton.filledTonal(
+                        IconButton(
                           onPressed: _generateSku,
                           tooltip: 'Generate SKU',
-                          icon: const Icon(Icons.refresh_rounded),
+                          style: IconButton.styleFrom(
+                            backgroundColor: AppColors.surfaceMuted,
+                            foregroundColor: AppColors.textSecondary,
+                            minimumSize: const Size(44, 44),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          icon: const Icon(Icons.refresh_rounded, size: 20),
                         ),
                       ],
                     ),
@@ -324,24 +385,20 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                       decoration: const InputDecoration(
                         labelText: 'Subtitle / Description',
                         hintText: 'Brief summary of component specifications',
-                        border: OutlineInputBorder(),
                       ),
                     ),
-                    const SizedBox(height: 14),
-
-                    // Category Dropdown
+                    const SizedBox(height: 12),
                     DropdownButtonFormField<ComponentCategory>(
                       initialValue: _selectedCategory,
                       decoration: const InputDecoration(
                         labelText: 'Hardware Category',
-                        border: OutlineInputBorder(),
                       ),
                       items: ComponentCategory.values.map((cat) {
                         return DropdownMenuItem(
                           value: cat,
                           child: Row(
                             children: [
-                              Icon(cat.icon, size: 18, color: cat.color),
+                              Icon(cat.icon, size: 17, color: cat.color),
                               const SizedBox(width: 8),
                               Text(cat.label),
                             ],
@@ -359,50 +416,76 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    // Quantity Stepper
+                    // Tappable Quantity Stepper
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Total Quantity',
-                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                            ),
-                            Text(
-                              'Physical count in stock',
-                              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                            ),
-                          ],
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Total Quantity',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13.5,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                'Tap count to edit',
+                                style: TextStyle(fontSize: 11.5, color: AppColors.textSubtitle),
+                              ),
+                            ],
+                          ),
                         ),
+                        const SizedBox(width: 12),
                         Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            IconButton.filledTonal(
+                            _buildStepperButton(
+                              icon: Icons.remove_rounded,
                               onPressed: _totalQuantity > 1
                                   ? () => setState(() => _totalQuantity--)
                                   : null,
-                              icon: const Icon(Icons.remove),
                             ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14),
-                              child: Text(
-                                '$_totalQuantity',
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
+                            const SizedBox(width: 4),
+                            Tooltip(
+                              message: 'Tap to enter quantity',
+                              child: InkWell(
+                                onTap: _showQuantityInputDialog,
+                                borderRadius: BorderRadius.circular(10),
+                                child: Container(
+                                  constraints: const BoxConstraints(minWidth: 42),
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surfaceMuted,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    '$_totalQuantity',
+                                    textAlign: TextAlign.center,
+                                    style: AppTypography.tabular(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                            IconButton.filledTonal(
+                            const SizedBox(width: 4),
+                            _buildStepperButton(
+                              icon: Icons.add_rounded,
                               onPressed: () => setState(() => _totalQuantity++),
-                              icon: const Icon(Icons.add),
                             ),
                           ],
                         ),
                       ],
                     ),
-                    const Divider(height: 24),
+                    const SizedBox(height: 16),
+                    const Divider(height: 1),
+                    const SizedBox(height: 16),
 
                     Row(
                       children: [
@@ -410,10 +493,13 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                           flex: 3,
                           child: TextFormField(
                             controller: _locationController,
+                            style: AppTypography.mono(
+                              fontSize: 12.5,
+                              color: AppColors.textPrimary,
+                            ),
                             decoration: const InputDecoration(
                               labelText: 'Storage Bin / Shelf *',
-                              hintText: 'e.g. Bin A4 • Shelf 2',
-                              border: OutlineInputBorder(),
+                              hintText: 'e.g. Bin A4 · S2',
                             ),
                             validator: (val) =>
                                 val == null || val.trim().isEmpty ? 'Required' : null,
@@ -425,10 +511,10 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                           child: TextFormField(
                             controller: _lowStockController,
                             keyboardType: TextInputType.number,
+                            style: AppTypography.tabular(fontSize: 13.5),
                             decoration: const InputDecoration(
                               labelText: 'Low Alert At',
                               hintText: '5',
-                              border: OutlineInputBorder(),
                             ),
                           ),
                         ),
@@ -440,17 +526,16 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                       decoration: const InputDecoration(
                         labelText: 'Tags (comma separated)',
                         hintText: 'e.g. iot, esp32, wifi, 3.3v',
-                        border: OutlineInputBorder(),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
 
-              // Technical Specs Glass Card
+              // Technical Specs Card
               GlassCard(
-                borderRadius: 20,
+                borderRadius: 16,
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -459,30 +544,35 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
-                          'TECHNICAL SPECIFICATIONS',
+                          'Technical Specifications',
                           style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.primary,
-                            letterSpacing: 0.6,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
                           ),
                         ),
                         TextButton.icon(
                           onPressed: () => _addSpecRow(),
-                          icon: const Icon(Icons.add, size: 16),
+                          icon: const Icon(Icons.add_rounded, size: 16),
                           label: const Text('Add Spec'),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
                         ),
                       ],
                     ),
                     if (_specControllers.isEmpty)
                       const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
+                        padding: EdgeInsets.only(top: 8),
                         child: Text(
-                          'No custom key-value specifications added. Tap "+ Add Spec" to add voltage, frequency, interface, etc.',
-                          style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                          'Add custom key-value specs like voltage, frequency, or interface.',
+                          style: TextStyle(fontSize: 12, color: AppColors.textSubtitle),
                         ),
                       )
-                    else
+                    else ...[
+                      const SizedBox(height: 10),
                       ...List.generate(_specControllers.length, (idx) {
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 8.0),
@@ -494,8 +584,6 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                                   controller: _specControllers[idx].key,
                                   decoration: const InputDecoration(
                                     hintText: 'Key (e.g. Voltage)',
-                                    isDense: true,
-                                    border: OutlineInputBorder(),
                                   ),
                                 ),
                               ),
@@ -506,27 +594,30 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                                   controller: _specControllers[idx].value,
                                   decoration: const InputDecoration(
                                     hintText: 'Value (e.g. 3.3V)',
-                                    isDense: true,
-                                    border: OutlineInputBorder(),
                                   ),
                                 ),
                               ),
                               IconButton(
-                                icon: const Icon(Icons.remove_circle_outline, color: AppColors.danger),
+                                icon: const Icon(
+                                  Icons.remove_circle_outline_rounded,
+                                  color: AppColors.danger,
+                                  size: 20,
+                                ),
                                 onPressed: () => _removeSpecRow(idx),
                               ),
                             ],
                           ),
                         );
                       }),
+                    ],
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
 
-              // Procurement Glass Card
+              // Procurement Card
               GlassCard(
-                borderRadius: 20,
+                borderRadius: 16,
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -534,23 +625,24 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'PROCUREMENT TRACKING',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.primary,
-                                letterSpacing: 0.6,
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Procurement Tracking',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textPrimary,
+                                ),
                               ),
-                            ),
-                            Text(
-                              'Track vendor & unit purchase costs',
-                              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                            ),
-                          ],
+                              Text(
+                                'Track vendor & unit purchase cost',
+                                style: TextStyle(fontSize: 12, color: AppColors.textSubtitle),
+                              ),
+                            ],
+                          ),
                         ),
                         Switch(
                           value: _isProcurementTracked,
@@ -567,8 +659,7 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                               controller: _vendorController,
                               decoration: const InputDecoration(
                                 labelText: 'Vendor / Supplier',
-                                hintText: 'e.g. Robu.in, Mouser, Digi-Key',
-                                border: OutlineInputBorder(),
+                                hintText: 'e.g. Robu.in, Mouser',
                               ),
                             ),
                           ),
@@ -577,10 +668,10 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                             child: TextFormField(
                               controller: _unitPriceController,
                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              style: AppTypography.tabular(fontSize: 13.5),
                               decoration: const InputDecoration(
                                 labelText: 'Unit Price (₹)',
                                 hintText: '0.00',
-                                border: OutlineInputBorder(),
                               ),
                             ),
                           ),
@@ -590,28 +681,27 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
 
-              // Documentation Links Glass Card (NO FILE UPLOADS)
+              // Documentation Links Card
               GlassCard(
-                borderRadius: 20,
+                borderRadius: 16,
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'DOCUMENTATION LINKS (NO UPLOADS)',
+                      'Documentation Links',
                       style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
-                        letterSpacing: 0.6,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     const Text(
-                      'Link external datasheets and pinouts via plain text URL',
-                      style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                      'Link external datasheets and pinouts via URL',
+                      style: TextStyle(fontSize: 12, color: AppColors.textSubtitle),
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
@@ -620,8 +710,7 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                       decoration: const InputDecoration(
                         labelText: 'Datasheet URL (PDF or Web)',
                         hintText: 'https://...',
-                        prefixIcon: Icon(Icons.link_rounded),
-                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.link_rounded, size: 19),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -631,8 +720,7 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                       decoration: const InputDecoration(
                         labelText: 'Pinout Diagram URL',
                         hintText: 'https://...',
-                        prefixIcon: Icon(Icons.link_rounded),
-                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.link_rounded, size: 19),
                       ),
                     ),
                   ],
@@ -641,31 +729,53 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
             ],
           ),
         ),
-        bottomSheet: Container(
-          padding: const EdgeInsets.all(16),
-          color: AppColors.background.withValues(alpha: 0.95),
-          child: SafeArea(
-            top: false,
+      ),
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          border: Border(top: BorderSide(color: AppColors.border, width: 1)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: SizedBox(
-              width: double.infinity,
-              height: 50,
+              height: 48,
               child: ElevatedButton(
                 onPressed: _isSaving ? null : _saveComponent,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  elevation: 0,
-                ),
                 child: _isSaving
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : Text(
-                        isEdit ? 'Update Component' : 'Save to EloRack',
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                      ),
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      )
+                    : Text(isEdit ? 'Update Component' : 'Save to EloRack'),
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStepperButton({
+    required IconData icon,
+    required VoidCallback? onPressed,
+  }) {
+    return IconButton(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 17),
+      style: IconButton.styleFrom(
+        backgroundColor: AppColors.surfaceMuted,
+        foregroundColor: AppColors.textPrimary,
+        disabledBackgroundColor: AppColors.surfaceMuted.withValues(alpha: 0.5),
+        disabledForegroundColor: AppColors.textTertiary,
+        minimumSize: const Size(34, 34),
+        fixedSize: const Size(34, 34),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(9),
         ),
       ),
     );

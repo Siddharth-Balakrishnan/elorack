@@ -1,7 +1,8 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
 
+/// Clean white instrument surface card with a crisp 1px `#E6E9EF` hairline border
+/// and flat elevation (no heavy drop shadows or blur passes).
 class GlassCard extends StatelessWidget {
   final Widget child;
   final double borderRadius;
@@ -16,26 +17,26 @@ class GlassCard extends StatelessWidget {
   const GlassCard({
     super.key,
     required this.child,
-    this.borderRadius = 20.0,
+    this.borderRadius = 16.0,
     this.padding = const EdgeInsets.all(16.0),
     this.margin,
     this.fillColor,
     this.borderColor,
     this.onTap,
-    this.borderWidth = 1.2,
+    this.borderWidth = 1.0,
     this.customShadow,
   });
 
   const GlassCard.tile({
     super.key,
     required this.child,
-    this.borderRadius = 14.0,
+    this.borderRadius = 12.0,
     this.padding = const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
     this.margin,
     this.fillColor,
     this.borderColor,
     this.onTap,
-    this.borderWidth = 1.2,
+    this.borderWidth = 1.0,
     this.customShadow,
   });
 
@@ -43,27 +44,23 @@ class GlassCard extends StatelessWidget {
     super.key,
     required this.child,
     this.borderRadius = 999.0,
-    this.padding = const EdgeInsets.symmetric(horizontal: 14.0, vertical: 8.0),
+    this.padding = const EdgeInsets.symmetric(horizontal: 12.0, vertical: 7.0),
     this.margin,
     this.fillColor,
     this.borderColor,
     this.onTap,
-    this.borderWidth = 1.2,
+    this.borderWidth = 1.0,
     this.customShadow,
   });
 
   @override
   Widget build(BuildContext context) {
-    Widget content = Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: fillColor ?? AppColors.glassFill,
-        borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(
-          color: borderColor ?? AppColors.glassBorder,
-          width: borderWidth,
-        ),
-      ),
+    final radius = BorderRadius.circular(borderRadius);
+    final bg = fillColor ?? AppColors.surface;
+    final stroke = borderColor ?? AppColors.border;
+
+    Widget content = Padding(
+      padding: padding ?? EdgeInsets.zero,
       child: child,
     );
 
@@ -71,38 +68,27 @@ class GlassCard extends StatelessWidget {
       content = Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(borderRadius),
+          borderRadius: radius,
           onTap: onTap,
-          splashColor: AppColors.primary.withValues(alpha: 0.1),
-          highlightColor: AppColors.primary.withValues(alpha: 0.05),
+          splashColor: AppColors.primary.withValues(alpha: 0.06),
+          highlightColor: AppColors.primary.withValues(alpha: 0.03),
           child: content,
         ),
       );
     }
 
-    final card = Container(
+    return Container(
       margin: margin,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(borderRadius),
-        boxShadow: customShadow ??
-            [
-              BoxShadow(
-                color: AppColors.glassCardShadow,
-                blurRadius: 20,
-                offset: const Offset(0, 8),
-              ),
-            ],
+        color: bg,
+        borderRadius: radius,
+        border: Border.all(color: stroke, width: borderWidth),
+        boxShadow: customShadow,
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(borderRadius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: content,
-        ),
+        borderRadius: radius,
+        child: content,
       ),
     );
-
-    return card;
   }
 }
-

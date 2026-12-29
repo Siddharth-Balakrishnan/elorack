@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_typography.dart';
 import '../../models/hardware_component.dart';
 import '../../providers/inventory_provider.dart';
 import '../../providers/project_provider.dart';
@@ -76,9 +77,8 @@ class _CheckoutComponentScreenState extends State<CheckoutComponentScreen> {
         context.pop();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: AppColors.textPrimary,
             content: Text(
-              'Successfully checked out $_checkoutQuantity unit(s) to project.',
+              'Checked out ${AppTypography.units(_checkoutQuantity)} to project.',
             ),
           ),
         );
@@ -113,7 +113,6 @@ class _CheckoutComponentScreenState extends State<CheckoutComponentScreen> {
       selectedComp = inventory.getComponentById(_selectedComponentId!);
     }
 
-    // Ensure valid quantity
     final maxAvailable = selectedComp?.availableQuantity ?? 1;
     if (_checkoutQuantity > maxAvailable) {
       _checkoutQuantity = maxAvailable;
@@ -122,23 +121,23 @@ class _CheckoutComponentScreenState extends State<CheckoutComponentScreen> {
       _checkoutQuantity = 1;
     }
 
-    return GlassBackground(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          title: const Text('Checkout Component'),
-          leading: IconButton(
-            icon: const Icon(Icons.close_rounded),
-            onPressed: () => context.pop(),
-          ),
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: const Text('Checkout Component'),
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          onPressed: () => context.pop(),
         ),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+      ),
+      body: GlassBackground(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
           children: [
             // Component Selection / Summary Card
-            if (selectedComp != null) ...[
+            if (selectedComp != null)
               GlassCard(
-                borderRadius: 20,
+                borderRadius: 16,
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -149,33 +148,38 @@ class _CheckoutComponentScreenState extends State<CheckoutComponentScreen> {
                         const Text(
                           'HARDWARE COMPONENT',
                           style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.primary,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textTertiary,
                             letterSpacing: 0.6,
                           ),
                         ),
                         if (widget.initialComponentId == null)
                           TextButton(
                             onPressed: () => setState(() => _selectedComponentId = null),
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
                             child: const Text('Change'),
                           ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     Row(
                       children: [
                         Container(
-                          width: 44,
-                          height: 44,
+                          width: 38,
+                          height: 38,
                           decoration: BoxDecoration(
                             color: selectedComp.category.badgeBg,
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(10),
                           ),
                           child: Icon(
                             selectedComp.category.icon,
                             color: selectedComp.category.color,
-                            size: 24,
+                            size: 20,
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -186,42 +190,49 @@ class _CheckoutComponentScreenState extends State<CheckoutComponentScreen> {
                               Text(
                                 selectedComp.name,
                                 style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textPrimary,
                                 ),
                               ),
+                              const SizedBox(height: 2),
                               Text(
-                                '${selectedComp.physicalLocation} • SKU: ${selectedComp.sku}',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.textSecondary,
-                                ),
+                                '${AppTypography.formatLocation(selectedComp.physicalLocation)} · ${selectedComp.sku}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.mono(fontSize: 11.5),
                               ),
                             ],
                           ),
                         ),
                       ],
                     ),
-                    const Divider(height: 20),
+                    const SizedBox(height: 12),
+                    const Divider(height: 1),
+                    const SizedBox(height: 10),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
-                          'Available in EloRack:',
+                          'Available in Vault',
                           style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
                           decoration: BoxDecoration(
-                            color: AppColors.successBadge,
-                            borderRadius: BorderRadius.circular(8),
+                            color: selectedComp.availableQuantity > 0
+                                ? AppColors.successBadge
+                                : AppColors.dangerBadge,
+                            borderRadius: BorderRadius.circular(999),
                           ),
                           child: Text(
-                            '${selectedComp.availableQuantity} units',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.successDark,
+                            AppTypography.units(selectedComp.availableQuantity),
+                            style: AppTypography.tabular(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: selectedComp.availableQuantity > 0
+                                  ? AppColors.successDark
+                                  : AppColors.dangerDark,
                             ),
                           ),
                         ),
@@ -229,10 +240,10 @@ class _CheckoutComponentScreenState extends State<CheckoutComponentScreen> {
                     ),
                   ],
                 ),
-              ),
-            ] else ...[
+              )
+            else
               GlassCard(
-                borderRadius: 20,
+                borderRadius: 16,
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -240,17 +251,17 @@ class _CheckoutComponentScreenState extends State<CheckoutComponentScreen> {
                     const Text(
                       'SELECT HARDWARE COMPONENT',
                       style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textTertiary,
                         letterSpacing: 0.6,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     DropdownButtonFormField<String>(
                       initialValue: _selectedComponentId,
+                      isExpanded: true,
                       hint: const Text('Choose component to checkout'),
-                      decoration: const InputDecoration(border: OutlineInputBorder()),
                       items: availableComponents.map((c) {
                         return DropdownMenuItem(
                           value: c.id,
@@ -258,7 +269,12 @@ class _CheckoutComponentScreenState extends State<CheckoutComponentScreen> {
                             children: [
                               Icon(c.category.icon, size: 16, color: c.category.color),
                               const SizedBox(width: 8),
-                              Text('${c.name} (${c.availableQuantity} avail)'),
+                              Expanded(
+                                child: Text(
+                                  '${c.name} (${c.availableQuantity} avail)',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
                             ],
                           ),
                         );
@@ -268,12 +284,11 @@ class _CheckoutComponentScreenState extends State<CheckoutComponentScreen> {
                   ],
                 ),
               ),
-            ],
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
             // Destination Project Selection
             GlassCard(
-              borderRadius: 20,
+              borderRadius: 16,
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -281,28 +296,28 @@ class _CheckoutComponentScreenState extends State<CheckoutComponentScreen> {
                   const Text(
                     'DESTINATION PROJECT',
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textTertiary,
                       letterSpacing: 0.6,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   if (projects.isEmpty) ...[
                     const Text(
                       'No projects found in EloRack. Create a project first.',
                       style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     ElevatedButton(
                       onPressed: () => context.push('/project/new'),
                       child: const Text('Create New Project'),
                     ),
-                  ] else ...[
+                  ] else
                     DropdownButtonFormField<String>(
                       initialValue: _selectedProjectId,
+                      isExpanded: true,
                       hint: const Text('Select target project'),
-                      decoration: const InputDecoration(border: OutlineInputBorder()),
                       items: projects.map((p) {
                         return DropdownMenuItem(
                           value: p.id,
@@ -310,22 +325,23 @@ class _CheckoutComponentScreenState extends State<CheckoutComponentScreen> {
                             children: [
                               Icon(p.icon, size: 16, color: AppColors.primary),
                               const SizedBox(width: 8),
-                              Text(p.name),
+                              Expanded(
+                                child: Text(p.name, overflow: TextOverflow.ellipsis),
+                              ),
                             ],
                           ),
                         );
                       }).toList(),
                       onChanged: (id) => setState(() => _selectedProjectId = id),
                     ),
-                  ],
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
-            // Quantity to Checkout Stepper
+            // Quantity Stepper
             GlassCard(
-              borderRadius: 20,
+              borderRadius: 16,
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -336,87 +352,79 @@ class _CheckoutComponentScreenState extends State<CheckoutComponentScreen> {
                       const Text(
                         'CHECKOUT QUANTITY',
                         style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textTertiary,
                           letterSpacing: 0.6,
                         ),
                       ),
                       Text(
-                        'Maximum: $maxAvailable units',
-                        style: const TextStyle(
-                          fontSize: 11,
+                        'Max $maxAvailable',
+                        style: AppTypography.tabular(
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w600,
                           color: AppColors.textSecondary,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      IconButton.filledTonal(
+                      _buildStepperButton(
+                        icon: Icons.remove_rounded,
                         onPressed: _checkoutQuantity > 1
                             ? () => setState(() => _checkoutQuantity--)
                             : null,
-                        icon: const Icon(Icons.remove_rounded),
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: AppColors.textPrimary,
-                        ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 8),
+                      SizedBox(
+                        width: 72,
                         child: Text(
                           '$_checkoutQuantity',
-                          style: const TextStyle(
+                          textAlign: TextAlign.center,
+                          style: AppTypography.tabular(
                             fontSize: 28,
                             fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
                           ),
                         ),
                       ),
-                      IconButton.filledTonal(
+                      _buildStepperButton(
+                        icon: Icons.add_rounded,
                         onPressed: _checkoutQuantity < maxAvailable
                             ? () => setState(() => _checkoutQuantity++)
                             : null,
-                        icon: const Icon(Icons.add_rounded),
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: AppColors.textPrimary,
-                        ),
                       ),
                     ],
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
             // Checkout Notes
             GlassCard(
-              borderRadius: 20,
+              borderRadius: 16,
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'CHECKOUT NOTES (OPTIONAL)',
+                    'NOTES (OPTIONAL)',
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textTertiary,
                       letterSpacing: 0.6,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   TextField(
                     controller: _noteController,
                     maxLines: 2,
                     decoration: const InputDecoration(
                       hintText: 'e.g., For motor controller prototype testing',
-                      border: OutlineInputBorder(),
                     ),
                   ),
                 ],
@@ -424,31 +432,50 @@ class _CheckoutComponentScreenState extends State<CheckoutComponentScreen> {
             ),
           ],
         ),
-        bottomSheet: Container(
-          padding: const EdgeInsets.all(16),
-          color: AppColors.background.withValues(alpha: 0.95),
-          child: SafeArea(
-            top: false,
+      ),
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          border: Border(top: BorderSide(color: AppColors.border, width: 1)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: SizedBox(
-              width: double.infinity,
-              height: 50,
+              height: 48,
               child: ElevatedButton(
                 onPressed: _isSubmitting || maxAvailable <= 0 ? null : _submitCheckout,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  elevation: 0,
-                ),
                 child: _isSubmitting
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text(
-                        'Confirm Checkout',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                      ),
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      )
+                    : const Text('Confirm Checkout'),
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStepperButton({
+    required IconData icon,
+    required VoidCallback? onPressed,
+  }) {
+    return IconButton(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 20),
+      style: IconButton.styleFrom(
+        backgroundColor: AppColors.surfaceMuted,
+        foregroundColor: AppColors.textPrimary,
+        disabledBackgroundColor: AppColors.surfaceMuted.withValues(alpha: 0.5),
+        disabledForegroundColor: AppColors.textTertiary,
+        minimumSize: const Size(42, 42),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(11),
         ),
       ),
     );

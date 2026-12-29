@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../core/constants/app_colors.dart';
+import '../core/constants/app_typography.dart';
 import '../models/hardware_component.dart';
 import '../models/hardware_project.dart';
 import '../providers/inventory_provider.dart';
 import '../providers/project_provider.dart';
-import 'glass_card.dart';
 
 class ReturnPartSheet extends StatefulWidget {
   final HardwareComponent component;
@@ -27,6 +27,7 @@ class ReturnPartSheet extends StatefulWidget {
   }) {
     return showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => ReturnPartSheet(
@@ -49,7 +50,7 @@ class _ReturnPartSheetState extends State<ReturnPartSheet> {
   @override
   void initState() {
     super.initState();
-    _returnQty = widget.allocatedQuantity; // Defaults to full return
+    _returnQty = widget.allocatedQuantity;
   }
 
   @override
@@ -78,11 +79,8 @@ class _ReturnPartSheetState extends State<ReturnPartSheet> {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: AppColors.textPrimary,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             content: Text(
-              'Returned $_returnQty unit(s) of ${widget.component.name} to EloRack.',
+              'Returned ${AppTypography.units(_returnQty)} of ${widget.component.name} to EloRack.',
             ),
           ),
         );
@@ -92,7 +90,6 @@ class _ReturnPartSheetState extends State<ReturnPartSheet> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppColors.danger,
-            behavior: SnackBarBehavior.floating,
             content: Text(e.toString().replaceAll('Exception: ', '')),
           ),
         );
@@ -107,238 +104,248 @@ class _ReturnPartSheetState extends State<ReturnPartSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final remaining = widget.allocatedQuantity - _returnQty;
+    final location = AppTypography.formatLocation(widget.component.physicalLocation);
 
     return Container(
-      padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + bottomInset),
-      decoration: BoxDecoration(
-        color: AppColors.background.withValues(alpha: 0.95),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: SafeArea(
         top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(
-                  color: AppColors.textTertiary.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(999),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(20, 12, 20, 16 + bottomInset),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Drag handle
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: AppColors.trackInactive,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                 ),
               ),
-            ),
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: widget.component.category.badgeBg,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    widget.component.category.icon,
-                    color: widget.component.category.color,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Return Component',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      Text(
-                        'From ${widget.project.name}',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
 
-            // Component Summary Card
-            GlassCard(
-              borderRadius: 14,
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              // Sheet Header
+              Row(
                 children: [
-                  Text(
-                    widget.component.name,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: widget.component.category.badgeBg,
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Icon(
+                      widget.component.category.icon,
+                      color: widget.component.category.color,
+                      size: 20,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'SKU: ${widget.component.sku} • Location: ${widget.component.physicalLocation}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Return Component',
+                          style: Theme.of(context).textTheme.headlineMedium,
+                        ),
+                        Text(
+                          'From ${widget.project.name}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
                     ),
-                  ),
-                  const Divider(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Currently Allocated:',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      Text(
-                        '${widget.allocatedQuantity} units',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ],
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 16),
 
-            // Stepper
-            GlassCard(
-              borderRadius: 14,
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Quantity to Return',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      IconButton.filledTonal(
-                        onPressed: _returnQty > 1
-                            ? () => setState(() => _returnQty--)
-                            : null,
-                        icon: const Icon(Icons.remove_rounded),
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: AppColors.textPrimary,
-                        ),
+              const SizedBox(height: 16),
+              const Divider(height: 1),
+
+              // Part metadata section (flattened, no nested card)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.component.name,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '$location · ${widget.component.sku}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.mono(fontSize: 11.5),
+                          ),
+                        ],
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-                        child: Text(
-                          '$_returnQty',
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
+                    ),
+                    const SizedBox(width: 12),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        const Text(
+                          'Allocated',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textTertiary,
                           ),
                         ),
-                      ),
-                      IconButton.filledTonal(
-                        onPressed: _returnQty < widget.allocatedQuantity
-                            ? () => setState(() => _returnQty++)
-                            : null,
-                        icon: const Icon(Icons.add_rounded),
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: AppColors.textPrimary,
+                        Text(
+                          AppTypography.units(widget.allocatedQuantity),
+                          style: AppTypography.tabular(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  if (_returnQty == widget.allocatedQuantity)
-                    const Center(
-                      child: Padding(
-                        padding: EdgeInsets.only(top: 8.0),
-                        child: Text(
-                          'Full return (allocation will be removed)',
-                          style: TextStyle(fontSize: 11, color: AppColors.success),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              const Divider(height: 1),
+
+              // Stepper section (flattened)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Quantity to return',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
-                      ),
-                    )
-                  else
-                    Center(
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 8.0),
-                        child: Text(
-                          'Partial return (${widget.allocatedQuantity - _returnQty} units will remain in project)',
-                          style: const TextStyle(fontSize: 11, color: AppColors.warning),
+                        Row(
+                          children: [
+                            _buildStepperButton(
+                              icon: Icons.remove_rounded,
+                              onPressed: _returnQty > 1
+                                  ? () => setState(() => _returnQty--)
+                                  : null,
+                            ),
+                            SizedBox(
+                              width: 52,
+                              child: Text(
+                                '$_returnQty',
+                                textAlign: TextAlign.center,
+                                style: AppTypography.tabular(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            _buildStepperButton(
+                              icon: Icons.add_rounded,
+                              onPressed: _returnQty < widget.allocatedQuantity
+                                  ? () => setState(() => _returnQty++)
+                                  : null,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        remaining == 0
+                            ? 'Full return — removes allocation from this project.'
+                            : 'Partial return — ${AppTypography.units(remaining)} will remain in project.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: remaining == 0
+                              ? AppColors.success
+                              : AppColors.warning,
                         ),
                       ),
                     ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
 
-            // Return Note Input
-            GlassCard(
-              borderRadius: 14,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-              child: TextField(
+              const Divider(height: 1),
+              const SizedBox(height: 14),
+
+              // Return Note Input (inherits unified filled InputDecorationTheme)
+              TextField(
                 controller: _noteController,
                 decoration: const InputDecoration(
                   hintText: 'Optional return note (e.g. testing complete)',
-                  hintStyle: TextStyle(fontSize: 13, color: AppColors.textTertiary),
-                  border: InputBorder.none,
                 ),
                 style: const TextStyle(fontSize: 13),
               ),
-            ),
-            const SizedBox(height: 20),
+              const SizedBox(height: 18),
 
-            // Submit Button
-            ElevatedButton(
-              onPressed: _isSubmitting ? null : _submitReturn,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+              // Submit Button
+              SizedBox(
+                height: 48,
+                child: ElevatedButton(
+                  onPressed: _isSubmitting ? null : _submitReturn,
+                  child: _isSubmitting
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(
+                          'Return ${AppTypography.units(_returnQty)} to Vault',
+                        ),
                 ),
-                elevation: 0,
               ),
-              child: _isSubmitting
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : Text(
-                      'Confirm Return to EloRack',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-            ),
-          ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStepperButton({
+    required IconData icon,
+    required VoidCallback? onPressed,
+  }) {
+    return IconButton(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 18),
+      style: IconButton.styleFrom(
+        backgroundColor: AppColors.surfaceMuted,
+        foregroundColor: AppColors.textPrimary,
+        disabledBackgroundColor: AppColors.surfaceMuted.withValues(alpha: 0.5),
+        disabledForegroundColor: AppColors.textTertiary,
+        minimumSize: const Size(38, 38),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
         ),
       ),
     );
   }
 }
-

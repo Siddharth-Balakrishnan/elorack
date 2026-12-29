@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_typography.dart';
 import '../../models/hardware_project.dart';
 import '../../providers/project_provider.dart';
 import '../../widgets/glass_background.dart';
@@ -46,62 +47,28 @@ class _ProjectsHubScreenState extends State<ProjectsHubScreen> {
         bottom: false,
         child: Column(
           children: [
-            // Header
+            // Clean typographic header (no square logo badge, no redundant + New button)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
               child: Row(
                 children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: AppColors.catActuator,
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.catActuator.withValues(alpha: 0.3),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.folder_special_rounded,
-                      color: Colors.white,
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'Projects',
-                          style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
+                          style: Theme.of(context).textTheme.displayMedium,
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          'Hardware prototypes & part allocations',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                fontSize: 13,
+                                color: AppColors.textSubtitle,
                               ),
                         ),
-                        Text(
-                          'Hardware Prototypes & Builds',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
                       ],
-                    ),
-                  ),
-                  ElevatedButton.icon(
-                    onPressed: () => context.push('/project/new'),
-                    icon: const Icon(Icons.add, size: 16),
-                    label: const Text('New'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      elevation: 0,
                     ),
                   ),
                 ],
@@ -110,49 +77,46 @@ class _ProjectsHubScreenState extends State<ProjectsHubScreen> {
 
             // Search Bar
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: GlassCard(
-                borderRadius: 16,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-                child: Row(
-                  children: [
-                    const Icon(Icons.search_rounded, color: AppColors.textSecondary, size: 20),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: _searchController,
-                        onChanged: (val) => projectProvider.setSearchQuery(val),
-                        decoration: const InputDecoration(
-                          hintText: 'Search your projects...',
-                          hintStyle: TextStyle(fontSize: 13, color: AppColors.textTertiary),
-                          border: InputBorder.none,
-                          contentPadding: EdgeInsets.symmetric(vertical: 12),
-                        ),
-                        style: const TextStyle(fontSize: 13),
-                      ),
-                    ),
-                    if (_searchController.text.isNotEmpty)
-                      IconButton(
-                        icon: const Icon(Icons.clear_rounded, size: 18),
-                        onPressed: () {
-                          _searchController.clear();
-                          projectProvider.setSearchQuery('');
-                        },
-                      ),
-                  ],
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: TextField(
+                controller: _searchController,
+                onChanged: (val) => projectProvider.setSearchQuery(val),
+                style: const TextStyle(fontSize: 13.5),
+                decoration: InputDecoration(
+                  fillColor: AppColors.surface,
+                  hintText: 'Search your projects...',
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.border, width: 1),
+                  ),
+                  prefixIcon: const Icon(
+                    Icons.search_rounded,
+                    color: AppColors.textTertiary,
+                    size: 20,
+                  ),
+                  suffixIcon: _searchController.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.clear_rounded, size: 18),
+                          color: AppColors.textSecondary,
+                          onPressed: () {
+                            _searchController.clear();
+                            projectProvider.setSearchQuery('');
+                          },
+                        )
+                      : null,
                 ),
               ),
             ),
 
             // Status Filter Chips
             SizedBox(
-              height: 44,
+              height: 40,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 children: [
                   _buildFilterPill(
-                    label: 'All Projects',
+                    label: 'All',
                     isSelected: projectProvider.statusFilter == null,
                     onTap: () => projectProvider.setStatusFilter(null),
                   ),
@@ -175,12 +139,12 @@ class _ProjectsHubScreenState extends State<ProjectsHubScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
+                          const Icon(
                             Icons.folder_open_rounded,
-                            size: 48,
-                            color: AppColors.textTertiary.withValues(alpha: 0.6),
+                            size: 40,
+                            color: AppColors.textTertiary,
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 10),
                           const Text(
                             'No projects found',
                             style: TextStyle(
@@ -188,18 +152,18 @@ class _ProjectsHubScreenState extends State<ProjectsHubScreen> {
                               color: AppColors.textSecondary,
                             ),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 10),
                           ElevatedButton(
                             onPressed: () => context.push('/project/new'),
-                            child: const Text('Create New Project'),
+                            child: const Text('New Project'),
                           ),
                         ],
                       ),
                     )
                   : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
+                      padding: const EdgeInsets.fromLTRB(16, 2, 16, 100),
                       itemCount: projectProvider.filteredProjects.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
                       itemBuilder: (ctx, index) {
                         final proj = projectProvider.filteredProjects[index];
                         return _buildProjectCard(context, proj);
@@ -218,24 +182,26 @@ class _ProjectsHubScreenState extends State<ProjectsHubScreen> {
     required VoidCallback onTap,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
+      padding: const EdgeInsets.only(right: 6, top: 3, bottom: 3),
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.primary : Colors.white.withValues(alpha: 0.8),
+            color: isSelected ? AppColors.primary : AppColors.surface,
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
-              color: isSelected ? AppColors.primary : Colors.white.withValues(alpha: 0.9),
+              color: isSelected ? AppColors.primary : AppColors.border,
+              width: 1,
             ),
           ),
+          alignment: Alignment.center,
           child: Text(
             label,
             style: TextStyle(
               fontSize: 12,
               fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-              color: isSelected ? Colors.white : AppColors.textPrimary,
+              color: isSelected ? Colors.white : AppColors.textSecondary,
             ),
           ),
         ),
@@ -244,27 +210,28 @@ class _ProjectsHubScreenState extends State<ProjectsHubScreen> {
   }
 
   Widget _buildProjectCard(BuildContext context, HardwareProject proj) {
+    final unitCount = proj.totalAllocatedQuantity;
+
     return GlassCard(
-      borderRadius: 20,
-      padding: const EdgeInsets.all(16),
+      borderRadius: 16,
+      padding: const EdgeInsets.all(15),
       onTap: () => context.push('/project/${proj.id}'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              // Vector Category Icon (NO PHOTOS)
               Container(
-                width: 42,
-                height: 42,
+                width: 36,
+                height: 36,
                 decoration: BoxDecoration(
                   color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
                   proj.icon,
                   color: AppColors.primary,
-                  size: 22,
+                  size: 19,
                 ),
               ),
               const SizedBox(width: 12),
@@ -274,22 +241,25 @@ class _ProjectsHubScreenState extends State<ProjectsHubScreen> {
                   children: [
                     Text(
                       proj.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
                         color: AppColors.textPrimary,
                       ),
                     ),
                     Text(
                       'Updated ${_formatRelativeTime(proj.updatedAt)}',
                       style: const TextStyle(
-                        fontSize: 11,
-                        color: AppColors.textSecondary,
+                        fontSize: 11.5,
+                        color: AppColors.textTertiary,
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               StatusBadge(
                 label: proj.status.label,
                 textColor: proj.status.color,
@@ -303,14 +273,14 @@ class _ProjectsHubScreenState extends State<ProjectsHubScreen> {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 13,
+              fontSize: 12.5,
               color: AppColors.textSecondary,
-              height: 1.3,
+              height: 1.4,
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
-          // Completion Progress Bar
+          // Progress bar + tabular %
           Row(
             children: [
               Expanded(
@@ -318,8 +288,8 @@ class _ProjectsHubScreenState extends State<ProjectsHubScreen> {
                   borderRadius: BorderRadius.circular(999),
                   child: LinearProgressIndicator(
                     value: proj.completionPercent / 100.0,
-                    minHeight: 6,
-                    backgroundColor: AppColors.textTertiary.withValues(alpha: 0.15),
+                    minHeight: 5,
+                    backgroundColor: AppColors.surfaceMuted,
                     valueColor: AlwaysStoppedAnimation<Color>(
                       proj.completionPercent == 100
                           ? AppColors.success
@@ -331,63 +301,55 @@ class _ProjectsHubScreenState extends State<ProjectsHubScreen> {
               const SizedBox(width: 10),
               Text(
                 '${proj.completionPercent}%',
-                style: const TextStyle(
+                style: AppTypography.tabular(
                   fontSize: 12,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   color: AppColors.textPrimary,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
 
-          // Footer metrics row: Checked out parts count & Details >
+          // Clean footer (removed redundant Details > link)
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.7),
+                  color: AppColors.surfaceMuted,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.white, width: 1),
                 ),
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(
                       Icons.memory_rounded,
-                      size: 14,
+                      size: 13,
                       color: AppColors.textSecondary,
                     ),
-                    const SizedBox(width: 4),
+                    const SizedBox(width: 5),
                     Text(
-                      '${proj.totalAllocatedQuantity} hardware units',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
+                      '${AppTypography.units(unitCount)} allocated',
+                      style: AppTypography.tabular(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textSecondary,
                       ),
                     ),
                   ],
                 ),
               ),
               const Spacer(),
-              Row(
-                children: [
-                  Text(
-                    'Details',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: AppColors.primary,
-                  ),
-                ],
+              Text(
+                '${proj.priority.label} priority',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: proj.priority == ProjectPriority.high
+                      ? AppColors.danger
+                      : AppColors.textTertiary,
+                ),
               ),
             ],
           ),
