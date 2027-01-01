@@ -16,6 +16,7 @@ import '../../models/hardware_project.dart';
 import '../../providers/inventory_provider.dart';
 import '../../providers/project_provider.dart';
 import '../../providers/workbench_provider.dart';
+import '../../widgets/checkout_mode_sheet.dart';
 import '../../widgets/return_part_sheet.dart';
 import '../../widgets/status_badge.dart';
 
@@ -78,28 +79,6 @@ class ProjectProfileScreen extends StatelessWidget {
                 max: 100,
                 divisions: 20,
                 onChanged: (v) => setDialogState(() => percent = v.toInt()),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('Health Score', style: TextStyle(fontSize: 13)),
-                  Text(
-                    '$health / 100',
-                    style: ObsidianTypography.mono(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: ObsidianColors.sand,
-                    ),
-                  ),
-                ],
-              ),
-              Slider(
-                value: health.toDouble(),
-                min: 0,
-                max: 100,
-                divisions: 20,
-                activeColor: ObsidianColors.sand,
-                onChanged: (v) => setDialogState(() => health = v.toInt()),
               ),
             ],
           ),
@@ -210,10 +189,9 @@ class ProjectProfileScreen extends StatelessWidget {
           bottom: false,
           child: Column(
             children: [
-              const StudioHeader(showHatch: true, showActions: false),
               StudioSubHeader(
                 title: proj.name,
-                subtitle: 'Build profile & active allocations',
+                titleFontSize: 22,
                 onBack: () => context.pop(),
                 trailing: PopupMenuButton<String>(
                   icon: Container(
@@ -276,11 +254,11 @@ class ProjectProfileScreen extends StatelessWidget {
               ),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(
+                  padding: EdgeInsets.fromLTRB(
                     ObsidianTokens.pagePaddingH,
                     4,
                     ObsidianTokens.pagePaddingH,
-                    108,
+                    128 + MediaQuery.paddingOf(context).bottom,
                   ),
                   children: [
                     // Hero summary card
@@ -409,12 +387,6 @@ class ProjectProfileScreen extends StatelessWidget {
                                 '${proj.totalAllocatedQuantity}',
                                 ObsidianColors.sage,
                               ),
-                              _vDivider(),
-                              _stat(
-                                'HEALTH',
-                                '${proj.healthScore}',
-                                ObsidianColors.sand,
-                              ),
                             ],
                           ),
                           if (proj.teamMembers.isNotEmpty) ...[
@@ -495,14 +467,19 @@ class ProjectProfileScreen extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Checked-Out Hardware',
-                          style: ObsidianTypography.sans(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w600,
-                            color: ObsidianColors.textPrimary,
+                        Expanded(
+                          child: Text(
+                            'Checked-Out Hardware',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: ObsidianTypography.sans(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w600,
+                              color: ObsidianColors.textPrimary,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           '${AppTypography.partTypes(proj.distinctPartTypesCount)} · ${AppTypography.units(proj.totalAllocatedQuantity)}',
                           style: ObsidianTypography.mono(
@@ -668,7 +645,18 @@ class ProjectProfileScreen extends StatelessWidget {
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push('/checkout?projectId=${proj.id}'),
+        onPressed: () async {
+          final mode = await CheckoutModeSheet.show(
+            context,
+            projectName: proj.name,
+          );
+          if (mode == null || !context.mounted) return;
+          if (mode == CheckoutMode.single) {
+            context.push('/checkout?projectId=${proj.id}');
+          } else {
+            context.push('/checkout/batch?projectId=${proj.id}');
+          }
+        },
         backgroundColor: ObsidianColors.sageFill,
         foregroundColor: ObsidianColors.textPrimary,
         elevation: 4,
@@ -734,8 +722,16 @@ class _ProjectAllocationGraph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final count = pairs.length;
+    // Content-responsive graph height: compact for 1-2 parts, taller for larger projects (R03 §13.2)
+    final graphHeight = count <= 1
+        ? 104.0
+        : count == 2
+            ? 124.0
+            : 210.0;
+
     return Container(
-      height: 210,
+      height: graphHeight,
       decoration: BoxDecoration(
         color: ObsidianColors.surfacePrimary,
         borderRadius: BorderRadius.circular(20),
@@ -745,18 +741,26 @@ class _ProjectAllocationGraph extends StatelessWidget {
         builder: (context, constraints) {
           final w = constraints.maxWidth;
           final h = constraints.maxHeight;
-          final center = Offset(w / 2, h / 2);
-          final count = pairs.length;
-          final rx = math.min(w * 0.34, 128.0);
-          final ry = math.min(h * 0.33, 68.0);
+          final center = count <= 2
+              ? Offset(count == 1 ? w * 0.28 : w / 2, h / 2)
+              : Offset(w / 2, h / 2);
 
           final nodeCenters = <Offset>[];
-          for (var i = 0; i < count; i++) {
-            final angle = -math.pi / 2 + (i * 2 * math.pi / count);
-            nodeCenters.add(Offset(
-              center.dx + math.cos(angle) * rx,
-              center.dy + math.sin(angle) * ry,
-            ));
+          if (count == 1) {
+            nodeCenters.add(Offset(w * 0.72, h / 2));
+          } else if (count == 2) {
+            nodeCenters.add(Offset(w * 0.17, h / 2));
+            nodeCenters.add(Offset(w * 0.83, h / 2));
+          } else {
+            final rx = math.min(w * 0.34, 128.0);
+            final ry = math.min(h * 0.33, 68.0);
+            for (var i = 0; i < count; i++) {
+              final angle = -math.pi / 2 + (i * 2 * math.pi / count);
+              nodeCenters.add(Offset(
+                center.dx + math.cos(angle) * rx,
+                center.dy + math.sin(angle) * ry,
+              ));
+            }
           }
 
           return Stack(

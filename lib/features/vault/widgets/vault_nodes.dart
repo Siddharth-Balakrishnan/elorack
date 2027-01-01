@@ -394,6 +394,7 @@ class VaultProjectNode extends StatelessWidget {
   final HardwareProject project;
   final bool isSelected;
   final bool isArrangeMode;
+  final bool isPinned;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
 
@@ -402,6 +403,7 @@ class VaultProjectNode extends StatelessWidget {
     required this.project,
     this.isSelected = false,
     this.isArrangeMode = false,
+    this.isPinned = false,
     required this.onTap,
     this.onLongPress,
   });
@@ -413,88 +415,94 @@ class VaultProjectNode extends StatelessWidget {
       button: true,
       label:
           '${project.name}, ${AppTypography.partTypes(partTypes)}, ${project.status.label}',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          onLongPress: onLongPress,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            width: WorkbenchGeometry.projectNodeWidth,
-            height: WorkbenchGeometry.projectNodeHeight,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: ObsidianColors.surfacePrimary.withValues(alpha: 0.96),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isArrangeMode
-                    ? ObsidianColors.sand
-                    : isSelected
-                        ? ObsidianColors.sageBright
-                        : ObsidianColors.sageBorder.withValues(alpha: 0.72),
-                width: isSelected || isArrangeMode ? 1.5 : 1.0,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.34),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          width: WorkbenchGeometry.projectNodeWidth,
+          height: WorkbenchGeometry.projectNodeHeight,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: ObsidianColors.surfacePrimary.withValues(alpha: 0.98),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isArrangeMode
+                  ? ObsidianColors.sand
+                  : isSelected
+                      ? ObsidianColors.sageBright
+                      : ObsidianColors.sageBorder.withValues(alpha: 0.78),
+              width: isSelected || isArrangeMode ? 1.5 : 1.0,
             ),
-            child: Row(
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: ObsidianColors.sageTint,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    project.icon,
-                    size: 18,
-                    color: ObsidianColors.sage,
-                  ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.36),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: ObsidianColors.sageTint,
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        project.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: ObsidianTypography.sans(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: ObsidianColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 1),
-                      Text(
-                        '${AppTypography.partTypes(partTypes)} · ${project.status.label}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: ObsidianTypography.sans(
-                          fontSize: 10.5,
-                          color: ObsidianColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 4),
-                const Icon(
-                  Icons.north_east_rounded,
-                  size: 15,
+                child: Icon(
+                  project.icon,
+                  size: 18,
                   color: ObsidianColors.sage,
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      project.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ObsidianTypography.sans(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: ObsidianColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      '${AppTypography.partTypes(partTypes)} · ${project.status.label}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ObsidianTypography.sans(
+                        fontSize: 10.5,
+                        color: ObsidianColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              if (isPinned)
+                const Padding(
+                  padding: EdgeInsets.only(right: 3),
+                  child: Icon(
+                    Icons.push_pin_rounded,
+                    size: 12,
+                    color: ObsidianColors.sand,
+                  ),
+                ),
+              const Icon(
+                Icons.north_east_rounded,
+                size: 15,
+                color: ObsidianColors.sage,
+              ),
+            ],
           ),
         ),
       ),

@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/catalogue_entry.dart';
 import '../models/hardware_component.dart';
 import '../models/hardware_project.dart';
+import '../models/purchase_order.dart';
 import '../models/stock_transaction.dart';
 import '../models/workbench_layout.dart';
 import 'seed_data.dart';
@@ -15,6 +17,8 @@ class LocalStorageService {
   static const String _keyProjectNodes = 'elorack_project_nodes_v1';
   static const String _keyAnnotations = 'elorack_annotations_v1';
   static const String _keyScanHistory = 'elorack_scan_history_v1';
+  static const String _keyOrders = 'elorack_orders_v1';
+  static const String _keyCustomCatalogue = 'elorack_custom_catalogue_v1';
   static const String _keySeeded = 'elorack_seeded_v1';
 
   final SharedPreferences _prefs;
@@ -49,6 +53,23 @@ class LocalStorageService {
       if (!_prefs.containsKey(_keyScanHistory)) {
         await saveScanHistory(SeedData.defaultScanHistory);
       }
+      if (!_prefs.containsKey(_keyOrders)) {
+        await saveOrders(const []);
+      }
+      if (!_prefs.containsKey(_keyCustomCatalogue)) {
+        await saveCustomCatalogue(const []);
+      }
+      // Scoped R03 migration: remove ONLY the legacy R01 hardcoded demo
+      // sticky note ID ('note-w5500-order'); all user notes stay untouched.
+      const migKey = 'elorack_mig_r03_legacy_order_note';
+      if (!(_prefs.getBool(migKey) ?? false)) {
+        final notes = loadAnnotations();
+        final filtered = notes.where((a) => a.id != 'note-w5500-order').toList();
+        if (filtered.length != notes.length) {
+          await saveAnnotations(filtered);
+        }
+        await _prefs.setBool(migKey, true);
+      }
     }
   }
 
@@ -76,6 +97,8 @@ class LocalStorageService {
       _keyProjectNodes,
       _keyAnnotations,
       _keyScanHistory,
+      _keyOrders,
+      _keyCustomCatalogue,
     ]) {
       final raw = _prefs.getString(key);
       if (raw != null) {
@@ -188,6 +211,28 @@ class LocalStorageService {
     );
   }
 
+  // Procurement Orders
+  List<PurchaseOrder> loadOrders() =>
+      _safeLoadList(_keyOrders, PurchaseOrder.fromJson);
+
+  Future<bool> saveOrders(List<PurchaseOrder> orders) async {
+    return _prefs.setString(
+      _keyOrders,
+      jsonEncode(orders.map((o) => o.toJson()).toList()),
+    );
+  }
+
+  // Custom Catalogue Extensions (user-created identities separate from bundled read-only catalogue)
+  List<CatalogueEntry> loadCustomCatalogue() =>
+      _safeLoadList(_keyCustomCatalogue, CatalogueEntry.fromJson);
+
+  Future<bool> saveCustomCatalogue(List<CatalogueEntry> entries) async {
+    return _prefs.setString(
+      _keyCustomCatalogue,
+      jsonEncode(entries.map((e) => e.toJson()).toList()),
+    );
+  }
+
   // Settings
   Map<String, dynamic> loadSettings() {
     final raw = _prefs.getString(_keySettings);
@@ -203,6 +248,9 @@ class LocalStorageService {
       'currencySymbol': '₹',
       'currencyCode': 'INR',
       'showConnections': true,
+      'showIllustrationCredits': true,
+      'showMinimap': true,
+      'avatarVariant': 0,
     };
     if (raw == null || raw.isEmpty) {
       return Map<String, dynamic>.from(defaults);

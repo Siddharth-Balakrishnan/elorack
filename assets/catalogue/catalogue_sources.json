@@ -1,0 +1,257 @@
+{
+  "schemaVersion": 1,
+  "licenseSummary": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+  "sources": [
+    {
+      "id": "elorack_curated",
+      "name": "EloRack Curated Maker Hardware",
+      "url": "https://github.com/Siddharth-Balakrishnan/elorack",
+      "license": "MIT",
+      "version": "R02",
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified"
+    },
+    {
+      "id": "kicad:MCU_Module.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 MCU_Module.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/MCU_Module.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 57,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:MCU_Espressif.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 MCU_Espressif.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/MCU_Espressif.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 5,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:RF_Module.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 RF_Module.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/RF_Module.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 79,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Interface_Ethernet.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Interface_Ethernet.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Interface_Ethernet.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 35,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Interface_USB.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Interface_USB.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Interface_USB.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 100,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Sensor_Temperature.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Sensor_Temperature.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Sensor_Temperature.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 100,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Sensor_Humidity.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Sensor_Humidity.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Sensor_Humidity.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 14,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Sensor_Pressure.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Sensor_Pressure.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Sensor_Pressure.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 22,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Sensor_Motion.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Sensor_Motion.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Sensor_Motion.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 34,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Sensor_Distance.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Sensor_Distance.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Sensor_Distance.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 5,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Sensor_Optical.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Sensor_Optical.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Sensor_Optical.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 60,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Sensor_Gas.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Sensor_Gas.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Sensor_Gas.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 15,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Sensor_Current.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Sensor_Current.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Sensor_Current.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 60,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Display_Character.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Display_Character.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Display_Character.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 60,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Display_Graphic.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Display_Graphic.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Display_Graphic.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 39,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Driver_Motor.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Driver_Motor.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Driver_Motor.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 84,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Relay.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Relay.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Relay.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 80,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Regulator_Linear.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Regulator_Linear.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Regulator_Linear.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 100,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Regulator_Switching.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Regulator_Switching.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Regulator_Switching.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 100,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Battery_Management.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Battery_Management.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Battery_Management.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 60,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Timer.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Timer.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Timer.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 40,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    },
+    {
+      "id": "kicad:Transistor_FET.kicad_sym",
+      "name": "KiCad Official Symbols \u2014 Transistor_FET.kicad_sym",
+      "url": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8/Transistor_FET.kicad_sym",
+      "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+      "licenseUrl": "https://www.kicad.org/libraries/license/",
+      "version": "8.0.8",
+      "importedCount": 80,
+      "collectedAt": "2027-01-01",
+      "verificationStatus": "verified_upstream"
+    }
+  ]
+}

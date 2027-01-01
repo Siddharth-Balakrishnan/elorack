@@ -27,6 +27,7 @@ class ObsidianTokens {
   static const double dockHeight = 68;
   static const double dockBottomMargin = 12;
   static const double dockClearance = 104;
+  static const double dotGridSpacing = 22;
 
   // Common subtle borders
   static Border hairline([Color color = ObsidianColors.outline]) =>

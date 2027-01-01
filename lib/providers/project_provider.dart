@@ -229,6 +229,93 @@ class ProjectProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  /// Atomic validated multi-component batch checkout (R03 §11.7).
+  ///
+  /// Merges duplicate component IDs and validates EVERY line against live
+  /// authoritative availability BEFORE mutating any record. Either the entire
+  /// batch commits or nothing changes.
+  Future<void> checkoutBatchParts({
+    required String projectId,
+    required List<BatchCheckoutItem> items,
+    required InventoryProvider inventory,
+    String? batchId,
+  }) async {
+    if (items.isEmpty) {
+      throw Exception('Select at least one component to check out.');
+    }
+    final projIndex = _projects.indexWhere((p) => p.id == projectId);
+    if (projIndex == -1) throw Exception('Project not found.');
+    final project = _projects[projIndex];
+
+    // Merge duplicate component IDs so combined quantities are validated accurately
+    final mergedQty = <String, int>{};
+    final mergedNotes = <String, String?>{};
+    for (final it in items) {
+      if (it.quantity <= 0) {
+        throw Exception('Checkout quantities must be greater than zero.');
+      }
+      mergedQty[it.componentId] = (mergedQty[it.componentId] ?? 0) + it.quantity;
+      if (it.notes?.trim().isNotEmpty == true) {
+        mergedNotes[it.componentId] = it.notes!.trim();
+      }
+    }
+
+    // Phase 1: Validate ALL lines strictly before mutating any stock
+    for (final entry in mergedQty.entries) {
+      final comp = inventory.getComponentById(entry.key);
+      if (comp == null) {
+        throw Exception('Component ${entry.key} no longer exists.');
+      }
+      if (entry.value > comp.availableQuantity) {
+        throw Exception(
+          '${comp.name}: requested ${entry.value}, only ${comp.availableQuantity} available.',
+        );
+      }
+    }
+
+    // Phase 2: Commit validated batch entries
+    final tag = batchId != null ? '[Batch $batchId]' : null;
+    final existingAllocs = List<ProjectAllocation>.from(project.allocations);
+
+    for (final entry in mergedQty.entries) {
+      final noteParts = [
+        ?tag,
+        if (mergedNotes[entry.key] != null) mergedNotes[entry.key]!,
+      ];
+      final fullNote = noteParts.isNotEmpty ? noteParts.join(' ') : null;
+
+      await inventory.applyCheckout(
+        entry.key,
+        entry.value,
+        project.id,
+        project.name,
+        note: fullNote,
+      );
+
+      final allocIndex =
+          existingAllocs.indexWhere((a) => a.componentId == entry.key);
+      if (allocIndex != -1) {
+        existingAllocs[allocIndex] = existingAllocs[allocIndex].copyWith(
+          quantity: existingAllocs[allocIndex].quantity + entry.value,
+          note: mergedNotes[entry.key] ?? existingAllocs[allocIndex].note,
+        );
+      } else {
+        existingAllocs.add(ProjectAllocation(
+          componentId: entry.key,
+          quantity: entry.value,
+          note: mergedNotes[entry.key],
+        ));
+      }
+    }
+
+    _projects[projIndex] = project.copyWith(
+      allocations: existingAllocs,
+      updatedAt: DateTime.now(),
+    );
+    await _storage.saveProjects(_projects);
+    notifyListeners();
+  }
+
   Future<void> returnPart({
     required String projectId,
     required String componentId,
@@ -287,4 +374,16 @@ class ProjectProvider with ChangeNotifier {
     await _storage.saveProjects(_projects);
     notifyListeners();
   }
+}
+
+class BatchCheckoutItem {
+  final String componentId;
+  final int quantity;
+  final String? notes;
+
+  const BatchCheckoutItem({
+    required this.componentId,
+    required this.quantity,
+    this.notes,
+  });
 }

@@ -8,7 +8,9 @@ import 'package:elorack/app/theme.dart';
 import 'package:elorack/core/assets/hardware_asset_registry.dart';
 import 'package:elorack/core/widgets/studio_navigation.dart';
 import 'package:elorack/features/vault/vault_screen.dart';
+import 'package:elorack/providers/catalogue_provider.dart';
 import 'package:elorack/providers/inventory_provider.dart';
+import 'package:elorack/providers/procurement_provider.dart';
 import 'package:elorack/providers/project_provider.dart';
 import 'package:elorack/providers/settings_provider.dart';
 import 'package:elorack/providers/workbench_provider.dart';
@@ -85,6 +87,8 @@ Future<void> _captureScreen({
         ChangeNotifierProvider(create: (_) => ProjectProvider(storage)),
         ChangeNotifierProvider(create: (_) => SettingsProvider(storage)),
         ChangeNotifierProvider(create: (_) => WorkbenchProvider(storage)),
+        ChangeNotifierProvider(create: (_) => ProcurementProvider(storage)),
+        ChangeNotifierProvider(create: (_) => CatalogueProvider(storage)),
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,

@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/assets/hardware_asset_registry.dart';
 import '../../core/theme/obsidian_colors.dart';
@@ -9,72 +11,21 @@ import '../../core/theme/obsidian_typography.dart';
 import '../../core/widgets/studio_background.dart';
 import '../../core/widgets/studio_doodles.dart';
 import '../../core/widgets/studio_header.dart';
+import '../../providers/catalogue_provider.dart';
 import '../../providers/inventory_provider.dart';
+import '../../providers/procurement_provider.dart';
 import '../../providers/project_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/workbench_provider.dart';
 import '../../services/export_service.dart';
+import '../../services/file_export_helper.dart';
+import '../../widgets/edit_profile_sheet.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
   void _showEditProfileDialog(BuildContext context) {
-    final settings = context.read<SettingsProvider>();
-    final nameCtrl = TextEditingController(text: settings.userName);
-    final roleCtrl = TextEditingController(text: settings.userRole);
-    final labCtrl = TextEditingController(text: settings.labName);
-    final emailCtrl = TextEditingController(text: settings.userEmail);
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Edit Profile'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Name'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: roleCtrl,
-                decoration: const InputDecoration(labelText: 'Role / Tagline'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: labCtrl,
-                decoration: const InputDecoration(labelText: 'Lab / Workbench'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: emailCtrl,
-                decoration: const InputDecoration(labelText: 'Email'),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          OutlinedButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              await settings.updateProfile(
-                nameCtrl.text,
-                emailCtrl.text,
-                role: roleCtrl.text,
-                labName: labCtrl.text,
-              );
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
+    EditProfileSheet.show(context);
   }
 
   void _showCurrencyDialog(BuildContext context) {
@@ -165,24 +116,41 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                ListTile(
-                  leading: const Icon(Icons.data_object_rounded, color: ObsidianColors.sage),
-                  title: const Text('Full JSON Backup'),
-                  subtitle: const Text('Components, projects & transaction history'),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _showExportPreview(context, isJson: true);
-                  },
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.table_chart_outlined, color: ObsidianColors.sand),
-                  title: const Text('CSV Inventory Sheet'),
-                  subtitle: const Text('Spreadsheet-ready component catalog'),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _showExportPreview(context, isJson: false);
-                  },
+                Material(
+                  type: MaterialType.transparency,
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: const Icon(
+                          Icons.data_object_rounded,
+                          color: ObsidianColors.sage,
+                        ),
+                        title: const Text('Full JSON Backup'),
+                        subtitle: const Text(
+                          'Complete restorable app backup',
+                        ),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _showExportPreview(context, isJson: true);
+                        },
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(
+                          Icons.table_chart_outlined,
+                          color: ObsidianColors.sand,
+                        ),
+                        title: const Text('CSV Inventory Sheet'),
+                        subtitle: const Text(
+                          'Spreadsheet-ready inventory export',
+                        ),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _showExportPreview(context, isJson: false);
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -195,76 +163,176 @@ class SettingsScreen extends StatelessWidget {
   void _showExportPreview(BuildContext context, {required bool isJson}) {
     final inventory = context.read<InventoryProvider>();
     final projects = context.read<ProjectProvider>();
+    final procurement = context.read<ProcurementProvider>();
+    final workbench = context.read<WorkbenchProvider>();
+    final catalogue = context.read<CatalogueProvider>();
     final settings = context.read<SettingsProvider>();
+    final now = DateTime.now();
+
     final data = isJson
         ? ExportService.exportAsJson(
             inventory.components,
             projects: projects.projects,
             transactions: inventory.transactions,
+            orders: procurement.orders,
+            racks: workbench.racks,
+            projectNodes: workbench.projectNodes,
+            annotations: workbench.annotations,
+            customCatalogue: catalogue.customEntries,
+            settings: settings.toBackupJson(),
+            exportedAt: now,
           )
         : ExportService.exportAsCsv(
             inventory.components,
             currencyCode: settings.currencyCode,
           );
-    final fileName =
-        isJson ? 'elorack_backup.json' : 'elorack_inventory.csv';
+    final fileName = ExportService.timestampedFilename(isJson: isJson, at: now);
+    final byteCount = utf8.encode(data).length;
+    final mimeType = isJson ? 'application/json' : 'text/csv';
+    var showPreview = false;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(isJson ? 'JSON Backup' : 'CSV Export'),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                fileName,
-                style: ObsidianTypography.mono(
-                  fontSize: 12,
-                  color: ObsidianColors.sand,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                height: 220,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: ObsidianColors.surfaceSecondary,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: ObsidianColors.outlineSubtle),
-                ),
-                child: SingleChildScrollView(
-                  child: SelectableText(
-                    data,
-                    style: ObsidianTypography.mono(
-                      fontSize: 10.5,
-                      color: ObsidianColors.textPrimary,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: Text(isJson ? 'JSON Full Backup' : 'CSV Inventory Export'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: ObsidianColors.surfaceSecondary,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: ObsidianColors.outlineSubtle),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          fileName,
+                          style: ObsidianTypography.mono(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: ObsidianColors.sand,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '${DateFormat('MMM d, y · HH:mm:ss').format(now)} · ${ExportService.formatBytes(byteCount)}',
+                          style: ObsidianTypography.mono(
+                            fontSize: 10.5,
+                            color: ObsidianColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          isJson
+                              ? '${inventory.components.length} components · ${projects.projects.length} projects · ${procurement.orders.length} orders · ${workbench.annotations.length} notes'
+                              : '${inventory.components.length} inventory rows (spreadsheet export — not a full backup)',
+                          style: ObsidianTypography.sans(
+                            fontSize: 11.5,
+                            color: ObsidianColors.textMuted,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: () => setDlg(() => showPreview = !showPreview),
+                    icon: Icon(
+                      showPreview
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                      size: 18,
+                    ),
+                    label: Text(showPreview ? 'Hide preview' : 'Show preview'),
+                  ),
+                  if (showPreview)
+                    Container(
+                      height: 180,
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: ObsidianColors.surfaceSecondary,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: ObsidianColors.outlineSubtle),
+                      ),
+                      child: SingleChildScrollView(
+                        child: SelectableText(
+                          data,
+                          style: ObsidianTypography.mono(
+                            fontSize: 10,
+                            color: ObsidianColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
-            ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Close'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: data));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Copied $fileName to clipboard.')),
+                );
+              },
+              icon: const Icon(Icons.copy_rounded, size: 15),
+              label: const Text('Copy'),
+            ),
+            ElevatedButton.icon(
+              onPressed: () async {
+                try {
+                  final res = await FileExportHelper.saveTextFile(
+                    fileName: fileName,
+                    content: data,
+                    mimeType: mimeType,
+                  );
+                  if (!ctx.mounted) return;
+                  if (res.cancelled) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Export cancelled.')),
+                    );
+                    return;
+                  }
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        res.location != null
+                            ? 'Saved ${res.fileName}'
+                            : 'Saved $fileName',
+                      ),
+                    ),
+                  );
+                } catch (e) {
+                  if (ctx.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        backgroundColor: ObsidianColors.coralTint,
+                        content: Text('Failed to save file: $e'),
+                      ),
+                    );
+                  }
+                }
+              },
+              icon: const Icon(Icons.download_rounded, size: 16),
+              label: const Text('Download'),
+            ),
+          ],
         ),
-        actions: [
-          OutlinedButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
-          ),
-          ElevatedButton.icon(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: data));
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Copied $fileName to clipboard.')),
-              );
-            },
-            icon: const Icon(Icons.copy_rounded, size: 16),
-            label: const Text('Copy'),
-          ),
-        ],
       ),
     );
   }
@@ -282,16 +350,27 @@ class SettingsScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Paste an EloRack JSON backup. Data is strictly validated before replacing existing records.',
+                'Pick a JSON backup file or paste its contents below. Data is strictly validated before replacing existing records.',
                 style: ObsidianTypography.sans(
                   fontSize: 12.5,
                   color: ObsidianColors.textSecondary,
                 ),
               ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final picked = await FileExportHelper.pickJsonFile();
+                  if (picked != null && picked.isNotEmpty) {
+                    jsonCtrl.text = picked;
+                  }
+                },
+                icon: const Icon(Icons.folder_open_outlined, size: 17),
+                label: const Text('Pick JSON File'),
+              ),
               const SizedBox(height: 10),
               TextField(
                 controller: jsonCtrl,
-                maxLines: 7,
+                maxLines: 6,
                 style: ObsidianTypography.mono(
                   fontSize: 11,
                   color: ObsidianColors.textPrimary,
@@ -312,17 +391,38 @@ class SettingsScreen extends StatelessWidget {
             onPressed: () async {
               final inv = context.read<InventoryProvider>();
               final proj = context.read<ProjectProvider>();
+              final proc = context.read<ProcurementProvider>();
+              final wb = context.read<WorkbenchProvider>();
+              final cat = context.read<CatalogueProvider>();
+              final set = context.read<SettingsProvider>();
               try {
                 final payload = ExportService.parseAndValidateJson(
                   jsonCtrl.text.trim(),
                   currentProjects: proj.projects,
                   currentTransactions: inv.transactions,
+                  currentOrders: proc.orders,
                 );
                 await inv.replaceFromImport(
                   payload.components,
                   payload.transactions,
                 );
                 await proj.replaceFromImport(payload.projects);
+                await proc.replaceFromImport(payload.orders);
+                if (payload.racks != null ||
+                    payload.projectNodes != null ||
+                    payload.annotations != null) {
+                  await wb.replaceFromImport(
+                    racks: payload.racks,
+                    projectNodes: payload.projectNodes,
+                    annotations: payload.annotations,
+                  );
+                }
+                if (payload.customCatalogue != null) {
+                  await cat.replaceCustomFromImport(payload.customCatalogue!);
+                }
+                if (payload.settings != null) {
+                  await set.replaceFromImport(payload.settings!);
+                }
                 if (ctx.mounted) {
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -405,43 +505,31 @@ class SettingsScreen extends StatelessWidget {
             const StudioHeader(showHatch: true, showActions: false),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(
+                padding: EdgeInsets.fromLTRB(
                   ObsidianTokens.pagePaddingH,
                   2,
                   ObsidianTokens.pagePaddingH,
-                  ObsidianTokens.dockClearance + 18,
+                  ObsidianTokens.dockClearance + 36 + MediaQuery.paddingOf(context).bottom,
                 ),
                 children: [
-                  // Title + smiling microchip doodle
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  // Title + smiling microchip doodle (NO promotional subtitle per R03 §4.2)
+                  const Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Settings',
-                              style: ObsidianTypography.sans(
-                                fontSize: 36,
-                                fontWeight: FontWeight.w700,
-                                color: ObsidianColors.textPrimary,
-                                letterSpacing: -1.0,
-                                height: 1.05,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              'Configure your workbench',
-                              style: ObsidianTypography.sans(
-                                fontSize: 14.5,
-                                color: ObsidianColors.textSecondary,
-                              ),
-                            ),
-                          ],
+                        child: Text(
+                          'Settings',
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 32,
+                            fontWeight: FontWeight.w700,
+                            color: ObsidianColors.textPrimary,
+                            letterSpacing: -0.9,
+                            height: 1.05,
+                          ),
                         ),
                       ),
-                      const SmilingChipDoodle(size: 58, rotation: 0.28),
+                      SmilingChipDoodle(size: 52, rotation: 0.28),
                     ],
                   ),
                   const SizedBox(height: 14),
@@ -816,6 +904,37 @@ class SettingsScreen extends StatelessWidget {
                           ),
                           value: settings.showConnections,
                           onChanged: settings.setShowConnections,
+                        ),
+                        const Divider(height: 1),
+                        SwitchListTile(
+                          secondary: const Icon(
+                            Icons.attribution_outlined,
+                            color: ObsidianColors.textPrimary,
+                            size: 21,
+                          ),
+                          title: const Text(
+                            'Show illustration credits',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: const Text(
+                            'Display asset attribution cards on component pages',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: ObsidianColors.textSecondary,
+                            ),
+                          ),
+                          value: settings.showIllustrationCredits,
+                          onChanged: settings.setShowIllustrationCredits,
+                        ),
+                        const Divider(height: 1),
+                        _navRow(
+                          icon: Icons.local_shipping_outlined,
+                          title: 'Orders & Procurement',
+                          subtitle: 'Track incoming deliveries and offline buys',
+                          onTap: () => context.push('/orders'),
                         ),
                       ],
                     ),

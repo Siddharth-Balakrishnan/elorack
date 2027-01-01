@@ -22,10 +22,10 @@ class AssetLibraryScreen extends StatelessWidget {
           bottom: false,
           child: Column(
             children: [
-              const StudioHeader(showHatch: true, showActions: false),
               StudioSubHeader(
                 title: 'Asset Library',
-                subtitle: '${assets.length} locally bundled hardware illustrations',
+                titleFontSize: 26,
+                subtitle: '${assets.length} bundled renders',
                 onBack: () => context.pop(),
               ),
               Expanded(

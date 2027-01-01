@@ -104,10 +104,18 @@ class WorkbenchProvider with ChangeNotifier {
     return map;
   }
 
-  Future<void> moveRack(String rackId, double x, double y) async {
+  bool get hasPinnedNodes =>
+      _racks.any((r) => r.isPinned) || _projectNodes.any((n) => n.isPinned);
+
+  Future<void> moveRack(
+    String rackId,
+    double x,
+    double y, {
+    bool pin = true,
+  }) async {
     final idx = _racks.indexWhere((r) => r.rackId == rackId);
     if (idx != -1) {
-      _racks[idx] = _racks[idx].copyWith(x: x, y: y);
+      _racks[idx] = _racks[idx].copyWith(x: x, y: y, isPinned: pin);
     } else {
       final letter = rackId.replaceFirst('rack-', '').toUpperCase();
       _racks.add(RackLayout(
@@ -117,19 +125,76 @@ class WorkbenchProvider with ChangeNotifier {
         x: x,
         y: y,
         variant: _racks.length % 7,
+        isPinned: pin,
       ));
     }
     await _storage.saveRacks(_racks);
     notifyListeners();
   }
 
-  Future<void> moveProjectNode(String projectId, double x, double y) async {
+  Future<void> moveProjectNode(
+    String projectId,
+    double x,
+    double y, {
+    bool pin = true,
+  }) async {
     final idx = _projectNodes.indexWhere((n) => n.projectId == projectId);
     if (idx != -1) {
-      _projectNodes[idx] = _projectNodes[idx].copyWith(x: x, y: y);
+      _projectNodes[idx] =
+          _projectNodes[idx].copyWith(x: x, y: y, isPinned: pin);
     } else {
-      _projectNodes.add(ProjectNodeLayout(projectId: projectId, x: x, y: y));
+      _projectNodes.add(ProjectNodeLayout(
+        projectId: projectId,
+        x: x,
+        y: y,
+        isPinned: pin,
+      ));
     }
+    await _storage.saveProjectNodes(_projectNodes);
+    notifyListeners();
+  }
+
+  Future<void> unpinProjectNode(String projectId) async {
+    final idx = _projectNodes.indexWhere((n) => n.projectId == projectId);
+    if (idx != -1) {
+      _projectNodes[idx] = _projectNodes[idx].copyWith(isPinned: false);
+      await _storage.saveProjectNodes(_projectNodes);
+      notifyListeners();
+    }
+  }
+
+  Future<void> unpinRack(String rackId) async {
+    final idx = _racks.indexWhere((r) => r.rackId == rackId);
+    if (idx != -1) {
+      _racks[idx] = _racks[idx].copyWith(isPinned: false);
+      await _storage.saveRacks(_racks);
+      notifyListeners();
+    }
+  }
+
+  Future<void> applyAutoArrange(
+    List<RackLayout> racks,
+    List<ProjectNodeLayout> projectNodes, {
+    bool resetPins = false,
+  }) async {
+    if (resetPins) {
+      _racks = racks.map((r) => r.copyWith(isPinned: false)).toList();
+      _projectNodes =
+          projectNodes.map((n) => n.copyWith(isPinned: false)).toList();
+    } else {
+      final pinnedRacks = {
+        for (final r in _racks)
+          if (r.isPinned) r.rackId: r,
+      };
+      final pinnedProjs = {
+        for (final n in _projectNodes)
+          if (n.isPinned) n.projectId: n,
+      };
+      _racks = racks.map((r) => pinnedRacks[r.rackId] ?? r).toList();
+      _projectNodes =
+          projectNodes.map((n) => pinnedProjs[n.projectId] ?? n).toList();
+    }
+    await _storage.saveRacks(_racks);
     await _storage.saveProjectNodes(_projectNodes);
     notifyListeners();
   }
@@ -221,5 +286,25 @@ class WorkbenchProvider with ChangeNotifier {
             a.attachedType == AnnotationAttachmentType.component &&
             a.attachedId == componentId)
         .toList();
+  }
+
+  Future<void> replaceFromImport({
+    List<RackLayout>? racks,
+    List<ProjectNodeLayout>? projectNodes,
+    List<WorkbenchAnnotation>? annotations,
+  }) async {
+    if (racks != null) {
+      _racks = List<RackLayout>.from(racks);
+      await _storage.saveRacks(_racks);
+    }
+    if (projectNodes != null) {
+      _projectNodes = List<ProjectNodeLayout>.from(projectNodes);
+      await _storage.saveProjectNodes(_projectNodes);
+    }
+    if (annotations != null) {
+      _annotations = List<WorkbenchAnnotation>.from(annotations);
+      await _storage.saveAnnotations(_annotations);
+    }
+    notifyListeners();
   }
 }

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "pinnedRef": "8.0.8",
+  "baseUrl": "https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/8.0.8",
+  "license": "CC-BY-SA-4.0 WITH KiCad-libraries-exception",
+  "licenseUrl": "https://www.kicad.org/libraries/license/",
+  "libraries": [
+    { "file": "MCU_Module.kicad_sym", "category": "microcontrollers", "subcategory": "Dev Board / Module", "maxItems": 260 },
+    { "file": "MCU_Espressif.kicad_sym", "category": "microcontrollers", "subcategory": "Espressif MCU", "maxItems": 120 },
+    { "file": "RF_Module.kicad_sym", "category": "communication", "subcategory": "RF / Wireless Module", "maxItems": 200 },
+    { "file": "Interface_Ethernet.kicad_sym", "category": "communication", "subcategory": "Ethernet", "maxItems": 80 },
+    { "file": "Interface_USB.kicad_sym", "category": "communication", "subcategory": "USB / Serial", "maxItems": 100 },
+    { "file": "Sensor_Temperature.kicad_sym", "category": "sensors", "subcategory": "Temperature", "maxItems": 100 },
+    { "file": "Sensor_Humidity.kicad_sym", "category": "sensors", "subcategory": "Humidity", "maxItems": 60 },
+    { "file": "Sensor_Pressure.kicad_sym", "category": "sensors", "subcategory": "Pressure / Barometric", "maxItems": 60 },
+    { "file": "Sensor_Motion.kicad_sym", "category": "sensors", "subcategory": "IMU / Motion", "maxItems": 80 },
+    { "file": "Sensor_Distance.kicad_sym", "category": "sensors", "subcategory": "Distance / ToF", "maxItems": 60 },
+    { "file": "Sensor_Optical.kicad_sym", "category": "sensors", "subcategory": "Light / Optical", "maxItems": 60 },
+    { "file": "Sensor_Gas.kicad_sym", "category": "sensors", "subcategory": "Gas / Air Quality", "maxItems": 40 },
+    { "file": "Sensor_Current.kicad_sym", "category": "sensors", "subcategory": "Current / Power Sensor", "maxItems": 60 },
+    { "file": "Display_Character.kicad_sym", "category": "displays", "subcategory": "Character LCD", "maxItems": 60 },
+    { "file": "Display_Graphic.kicad_sym", "category": "displays", "subcategory": "OLED / TFT / Graphic", "maxItems": 80 },
+    { "file": "Driver_Motor.kicad_sym", "category": "actuators", "subcategory": "Motor Driver", "maxItems": 100 },
+    { "file": "Relay.kicad_sym", "category": "actuators", "subcategory": "Relay", "maxItems": 80 },
+    { "file": "Regulator_Linear.kicad_sym", "category": "power", "subcategory": "Linear Regulator", "maxItems": 100 },
+    { "file": "Regulator_Switching.kicad_sym", "category": "power", "subcategory": "Buck / Boost / Switching", "maxItems": 100 },
+    { "file": "Battery_Management.kicad_sym", "category": "power", "subcategory": "Charger / BMS", "maxItems": 60 },
+    { "file": "Timer.kicad_sym", "category": "misc", "subcategory": "Timer IC", "maxItems": 40 },
+    { "file": "Transistor_FET.kicad_sym", "category": "passives", "subcategory": "MOSFET / FET", "maxItems": 80 }
+  ]
+}

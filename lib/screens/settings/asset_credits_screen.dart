@@ -38,15 +38,12 @@ class AssetCreditsScreen extends StatelessWidget {
           bottom: false,
           child: Column(
             children: [
-              const StudioHeader(showHatch: true, showActions: false),
               StudioSubHeader(
                 title: 'Asset credits',
-                titleFontSize: 32,
+                titleFontSize: 28,
                 titleColor: ObsidianColors.sand,
-                subtitle:
-                    'EloRack is built with transparency around open-source hardware tools and local artwork.',
                 onBack: () => context.pop(),
-                trailing: const SmilingChipDoodle(size: 54, rotation: 0.28),
+                trailing: const SmilingChipDoodle(size: 46, rotation: 0.28),
               ),
               Expanded(
                 child: ListView(
@@ -81,6 +78,68 @@ class AssetCreditsScreen extends StatelessWidget {
                       const SizedBox(height: 12),
                     ],
 
+                    const SizedBox(height: 12),
+                    Text(
+                      'COMPONENT CATALOGUE & SPECIFICATION DICTIONARY',
+                      style: ObsidianTypography.sans(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: ObsidianColors.sand,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    OrganicSurface(
+                      variant: 3,
+                      color: ObsidianColors.surfacePrimary,
+                      borderColor: ObsidianColors.outlineSubtle,
+                      waveAmplitude: 4.0,
+                      cornerRadius: 24,
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'KiCad 8.0.8 Official Symbol Libraries (Metadata Only)',
+                            style: ObsidianTypography.sans(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              color: ObsidianColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Actively bundled for the offline searchable component catalogue (1,242 unique entries) and technical specification dictionary. This covers factual names, MPNs, footprints, and datasheet URLs — NOT hardware illustrations (KiCad 3D renders remain planned).',
+                            style: ObsidianTypography.sans(
+                              fontSize: 12,
+                              color: ObsidianColors.textSecondary,
+                              height: 1.4,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: ObsidianColors.sageTint,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: ObsidianColors.sageBorder,
+                              ),
+                            ),
+                            child: Text(
+                              'CC-BY-SA-4.0 WITH KiCad-libraries-exception',
+                              style: ObsidianTypography.mono(
+                                fontSize: 10,
+                                color: ObsidianColors.sage,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     if (plannedSources.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Text(
@@ -227,12 +286,10 @@ class AssetCreditsScreen extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   source.description,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
                   style: ObsidianTypography.sans(
                     fontSize: 12,
                     color: ObsidianColors.textSecondary,
-                    height: 1.32,
+                    height: 1.38,
                   ),
                 ),
                 const SizedBox(height: 8),

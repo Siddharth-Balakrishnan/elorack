@@ -1,0 +1,17 @@
+{
+  "collected": 1247,
+  "rejectedSubSymbols": 0,
+  "mergedDuplicates": 5,
+  "acceptedUnique": 1242,
+  "byCategory": {
+    "actuators": 165,
+    "communication": 215,
+    "displays": 99,
+    "microcontrollers": 65,
+    "misc": 42,
+    "passives": 83,
+    "power": 261,
+    "sensors": 312
+  },
+  "outputBytes": 754219
+}

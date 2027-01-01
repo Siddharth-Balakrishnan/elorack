@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../core/widgets/studio_navigation.dart';
+import '../screens/checkout/batch_checkout_screen.dart';
 import '../screens/checkout/checkout_component_screen.dart';
+import '../screens/orders/create_order_screen.dart';
+import '../screens/orders/order_details_screen.dart';
+import '../screens/orders/orders_screen.dart';
 import '../screens/projects/create_project_screen.dart';
 import '../screens/projects/project_profile_screen.dart';
 import '../screens/projects/projects_hub_screen.dart';
@@ -11,6 +15,7 @@ import '../screens/settings/asset_library_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../screens/vault/component_details_screen.dart';
 import '../screens/vault/intake_component_screen.dart';
+import '../screens/vault/inventory_list_screen.dart';
 import '../screens/vault/search_results_screen.dart';
 import '../screens/vault/vault_explorer_screen.dart';
 
@@ -86,6 +91,11 @@ class AppRouter {
 
       // Secondary Full-Screen Routes (Bottom Dock Hidden)
       GoRoute(
+        path: '/vault/inventory',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const InventoryListScreen(),
+      ),
+      GoRoute(
         path: '/search',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) {
@@ -151,6 +161,14 @@ class AppRouter {
         },
       ),
       GoRoute(
+        path: '/checkout/batch',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final projId = state.uri.queryParameters['projectId'] ?? '';
+          return BatchCheckoutScreen(projectId: projId);
+        },
+      ),
+      GoRoute(
         path: '/settings/credits',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const AssetCreditsScreen(),
@@ -159,6 +177,28 @@ class AppRouter {
         path: '/settings/assets',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const AssetLibraryScreen(),
+      ),
+      GoRoute(
+        path: '/orders',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => OrdersScreen(
+          filterComponentId: state.uri.queryParameters['componentId'],
+        ),
+      ),
+      GoRoute(
+        path: '/orders/new',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => CreateOrderScreen(
+          initialComponentId: state.uri.queryParameters['componentId'],
+          initialOffline: state.uri.queryParameters['offline'] == '1',
+        ),
+      ),
+      GoRoute(
+        path: '/orders/:id',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => OrderDetailsScreen(
+          orderId: state.pathParameters['id']!,
+        ),
       ),
     ],
   );

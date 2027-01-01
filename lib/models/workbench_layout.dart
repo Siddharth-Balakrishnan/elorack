@@ -35,6 +35,7 @@ class RackLayout {
   final double x;
   final double y;
   final int variant;
+  final bool isPinned;
 
   const RackLayout({
     required this.rackId,
@@ -43,6 +44,7 @@ class RackLayout {
     required this.x,
     required this.y,
     this.variant = 0,
+    this.isPinned = false,
   });
 
   Offset get position => Offset(x, y);
@@ -54,6 +56,7 @@ class RackLayout {
     double? x,
     double? y,
     int? variant,
+    bool? isPinned,
   }) {
     return RackLayout(
       rackId: rackId ?? this.rackId,
@@ -62,6 +65,7 @@ class RackLayout {
       x: x ?? this.x,
       y: y ?? this.y,
       variant: variant ?? this.variant,
+      isPinned: isPinned ?? this.isPinned,
     );
   }
 
@@ -72,6 +76,7 @@ class RackLayout {
         'x': x,
         'y': y,
         'variant': variant,
+        if (isPinned) 'isPinned': isPinned,
       };
 
   factory RackLayout.fromJson(Map<String, dynamic> json) => RackLayout(
@@ -81,6 +86,7 @@ class RackLayout {
         x: (json['x'] as num?)?.toDouble() ?? 40,
         y: (json['y'] as num?)?.toDouble() ?? 40,
         variant: (json['variant'] as num?)?.toInt() ?? 0,
+        isPinned: json['isPinned'] as bool? ?? false,
       );
 }
 
@@ -89,25 +95,30 @@ class ProjectNodeLayout {
   final String projectId;
   final double x;
   final double y;
+  final bool isPinned;
 
   const ProjectNodeLayout({
     required this.projectId,
     required this.x,
     required this.y,
+    this.isPinned = false,
   });
 
   Offset get position => Offset(x, y);
 
-  ProjectNodeLayout copyWith({double? x, double? y}) => ProjectNodeLayout(
+  ProjectNodeLayout copyWith({double? x, double? y, bool? isPinned}) =>
+      ProjectNodeLayout(
         projectId: projectId,
         x: x ?? this.x,
         y: y ?? this.y,
+        isPinned: isPinned ?? this.isPinned,
       );
 
   Map<String, dynamic> toJson() => {
         'projectId': projectId,
         'x': x,
         'y': y,
+        if (isPinned) 'isPinned': isPinned,
       };
 
   factory ProjectNodeLayout.fromJson(Map<String, dynamic> json) =>
@@ -115,6 +126,7 @@ class ProjectNodeLayout {
         projectId: json['projectId'] as String,
         x: (json['x'] as num?)?.toDouble() ?? 200,
         y: (json['y'] as num?)?.toDouble() ?? 420,
+        isPinned: json['isPinned'] as bool? ?? false,
       );
 }
 

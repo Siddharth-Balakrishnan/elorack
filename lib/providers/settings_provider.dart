@@ -12,6 +12,9 @@ class SettingsProvider with ChangeNotifier {
   bool _autoSync = true;
   bool _barcodeVibrate = true;
   bool _showConnections = true;
+  bool _showIllustrationCredits = true;
+  bool _showMinimap = true;
+  int _avatarVariant = 0;
   String _userName = 'Alex Vardhan';
   String _userRole = 'Lab · Maker · Developer';
   String _labName = 'EloRack Workbench';
@@ -30,6 +33,9 @@ class SettingsProvider with ChangeNotifier {
     _autoSync = data['autoSync'] as bool? ?? true;
     _barcodeVibrate = data['barcodeVibrate'] as bool? ?? true;
     _showConnections = data['showConnections'] as bool? ?? true;
+    _showIllustrationCredits = data['showIllustrationCredits'] as bool? ?? true;
+    _showMinimap = data['showMinimap'] as bool? ?? true;
+    _avatarVariant = (data['avatarVariant'] as num?)?.toInt() ?? 0;
     _userName = data['userName'] as String? ?? 'Alex Vardhan';
     _userRole = data['userRole'] as String? ?? 'Lab · Maker · Developer';
     _labName = data['labName'] as String? ?? 'EloRack Workbench';
@@ -44,6 +50,9 @@ class SettingsProvider with ChangeNotifier {
   bool get autoSync => _autoSync;
   bool get barcodeVibrate => _barcodeVibrate;
   bool get showConnections => _showConnections;
+  bool get showIllustrationCredits => _showIllustrationCredits;
+  bool get showMinimap => _showMinimap;
+  int get avatarVariant => _avatarVariant;
   String get userName => _userName;
   String get userRole => _userRole;
   String get labName => _labName;
@@ -101,16 +110,73 @@ class SettingsProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setShowIllustrationCredits(bool val) async {
+    _showIllustrationCredits = val;
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> setShowMinimap(bool val) async {
+    _showMinimap = val;
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> setAvatarVariant(int val) async {
+    _avatarVariant = val.clamp(0, 5);
+    await _persist();
+    notifyListeners();
+  }
+
   Future<void> updateProfile(
     String name,
     String email, {
     String? role,
     String? labName,
+    int? avatarVariant,
   }) async {
     _userName = name.trim();
     _userEmail = email.trim();
     if (role != null) _userRole = role.trim();
     if (labName != null) _labName = labName.trim();
+    if (avatarVariant != null) _avatarVariant = avatarVariant.clamp(0, 5);
+    await _persist();
+    notifyListeners();
+  }
+
+  Map<String, dynamic> toBackupJson() => {
+        'lowStockAlerts': _lowStockAlerts,
+        'projectUpdates': _projectUpdates,
+        'autoSync': _autoSync,
+        'barcodeVibrate': _barcodeVibrate,
+        'showConnections': _showConnections,
+        'showIllustrationCredits': _showIllustrationCredits,
+        'showMinimap': _showMinimap,
+        'avatarVariant': _avatarVariant,
+        'userName': _userName,
+        'userRole': _userRole,
+        'labName': _labName,
+        'userEmail': _userEmail,
+        'currencySymbol': _currencySymbol,
+        'currencyCode': _currencyCode,
+      };
+
+  Future<void> replaceFromImport(Map<String, dynamic> data) async {
+    _lowStockAlerts = data['lowStockAlerts'] as bool? ?? _lowStockAlerts;
+    _projectUpdates = data['projectUpdates'] as bool? ?? _projectUpdates;
+    _autoSync = data['autoSync'] as bool? ?? _autoSync;
+    _barcodeVibrate = data['barcodeVibrate'] as bool? ?? _barcodeVibrate;
+    _showConnections = data['showConnections'] as bool? ?? _showConnections;
+    _showIllustrationCredits =
+        data['showIllustrationCredits'] as bool? ?? _showIllustrationCredits;
+    _showMinimap = data['showMinimap'] as bool? ?? _showMinimap;
+    _avatarVariant = (data['avatarVariant'] as num?)?.toInt() ?? _avatarVariant;
+    _userName = data['userName'] as String? ?? _userName;
+    _userRole = data['userRole'] as String? ?? _userRole;
+    _labName = data['labName'] as String? ?? _labName;
+    _userEmail = data['userEmail'] as String? ?? _userEmail;
+    _currencySymbol = data['currencySymbol'] as String? ?? _currencySymbol;
+    _currencyCode = data['currencyCode'] as String? ?? _currencyCode;
     await _persist();
     notifyListeners();
   }
@@ -126,19 +192,7 @@ class SettingsProvider with ChangeNotifier {
   }
 
   Future<void> _persist() async {
-    await _storage.saveSettings({
-      'lowStockAlerts': _lowStockAlerts,
-      'projectUpdates': _projectUpdates,
-      'autoSync': _autoSync,
-      'barcodeVibrate': _barcodeVibrate,
-      'showConnections': _showConnections,
-      'userName': _userName,
-      'userRole': _userRole,
-      'labName': _labName,
-      'userEmail': _userEmail,
-      'currencySymbol': _currencySymbol,
-      'currencyCode': _currencyCode,
-    });
+    await _storage.saveSettings(toBackupJson());
   }
 
   Future<void> resetDemoData(

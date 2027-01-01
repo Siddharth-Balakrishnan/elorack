@@ -6,17 +6,20 @@ import '../core/theme/obsidian_typography.dart';
 class QuickAddSheet extends StatelessWidget {
   final VoidCallback onAddComponent;
   final VoidCallback onAddProject;
+  final VoidCallback? onNewOrder;
 
   const QuickAddSheet({
     super.key,
     required this.onAddComponent,
     required this.onAddProject,
+    this.onNewOrder,
   });
 
   static Future<void> show(
     BuildContext context, {
     required VoidCallback onAddComponent,
     required VoidCallback onAddProject,
+    VoidCallback? onNewOrder,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -32,6 +35,12 @@ class QuickAddSheet extends StatelessWidget {
           Navigator.pop(ctx);
           onAddProject();
         },
+        onNewOrder: onNewOrder != null
+            ? () {
+                Navigator.pop(ctx);
+                onNewOrder();
+              }
+            : null,
       ),
     );
   }
@@ -94,6 +103,17 @@ class QuickAddSheet extends StatelessWidget {
                 subtitle: 'Start a hardware build to track allocations',
                 onTap: onAddProject,
               ),
+              if (onNewOrder != null) ...[
+                const Divider(height: 1, color: ObsidianColors.outlineSubtle),
+                _buildOption(
+                  icon: Icons.local_shipping_outlined,
+                  tint: ObsidianColors.amberTint,
+                  iconColor: ObsidianColors.amber,
+                  title: 'New Order / Purchase',
+                  subtitle: 'Track incoming deliveries or record offline buys',
+                  onTap: onNewOrder!,
+                ),
+              ],
             ],
           ),
         ),

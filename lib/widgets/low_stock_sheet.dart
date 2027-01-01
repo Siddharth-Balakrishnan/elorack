@@ -182,7 +182,25 @@ class LowStockSheet extends StatelessWidget {
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 6),
+                              IconButton(
+                                tooltip: 'Order more',
+                                onPressed: () {
+                                  Navigator.pop(ctx);
+                                  context.push('/orders/new?componentId=${comp.id}');
+                                },
+                                icon: const Icon(
+                                  Icons.local_shipping_outlined,
+                                  size: 18,
+                                  color: ObsidianColors.amber,
+                                ),
+                                style: IconButton.styleFrom(
+                                  backgroundColor: ObsidianColors.amberTint,
+                                  minimumSize: const Size(34, 34),
+                                  padding: EdgeInsets.zero,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
                               OutlinedButton(
                                 onPressed: () async {
                                   await context

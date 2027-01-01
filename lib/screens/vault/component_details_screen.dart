@@ -19,10 +19,13 @@ import '../../features/vault/widgets/annotation_editor_sheet.dart';
 import '../../models/hardware_component.dart';
 import '../../models/workbench_layout.dart';
 import '../../providers/inventory_provider.dart';
+import '../../providers/procurement_provider.dart';
 import '../../providers/project_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/workbench_provider.dart';
 import '../../widgets/return_part_sheet.dart';
+import '../../widgets/spec_picker_sheet.dart';
+import '../../widgets/spec_value_editor.dart';
 
 class ComponentDetailsScreen extends StatefulWidget {
   final String componentId;
@@ -368,9 +371,12 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
   Widget build(BuildContext context) {
     final inventory = context.watch<InventoryProvider>();
     final projectProvider = context.watch<ProjectProvider>();
+    final procurement = context.watch<ProcurementProvider>();
     final settings = context.watch<SettingsProvider>();
     final workbench = context.watch<WorkbenchProvider>();
     final comp = inventory.getComponentById(widget.componentId);
+    final incomingQty =
+        comp != null ? procurement.incomingQuantityForComponent(comp.id) : 0;
 
     if (comp == null) {
       return Scaffold(
@@ -408,10 +414,9 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
           bottom: false,
           child: Column(
             children: [
-              const StudioHeader(showHatch: true, showActions: false),
               StudioSubHeader(
                 title: 'Component Details',
-                subtitle: 'View, edit and manage this component',
+                titleFontSize: 22,
                 onBack: () => context.pop(),
                 trailing: PopupMenuButton<String>(
                   icon: Container(
@@ -435,6 +440,9 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
                         break;
                       case 'checkout':
                         context.push('/checkout?componentId=${comp.id}');
+                        break;
+                      case 'order':
+                        context.push('/orders/new?componentId=${comp.id}');
                         break;
                       case 'restock':
                         _showRestockDialog(comp);
@@ -468,6 +476,10 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
                         child: Text('Checkout to Project'),
                       ),
                     const PopupMenuItem(value: 'restock', child: Text('Restock')),
+                    const PopupMenuItem(
+                      value: 'order',
+                      child: Text('Order More / Offline Purchase'),
+                    ),
                     const PopupMenuItem(value: 'audit', child: Text('Log Audit')),
                     const PopupMenuItem(
                       value: 'vault',
@@ -663,6 +675,36 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
                               isLowStock: comp.isLowStock,
                               isOutOfStock: comp.isOutOfStock,
                             ),
+                            if (incomingQty > 0) ...[
+                              const SizedBox(height: 8),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(999),
+                                onTap: () => context
+                                    .push('/orders?componentId=${comp.id}'),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 3.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: ObsidianColors.amberTint,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: ObsidianColors.amber
+                                          .withValues(alpha: 0.4),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '$incomingQty incoming on order',
+                                    style: ObsidianTypography.mono(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: ObsidianColors.stickyYellow,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         );
 
@@ -687,14 +729,17 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
                     ),
                     const SizedBox(height: 22),
 
-                    // Shared 4-tab bar: Overview | Specs | Usage | History
-                    Row(
-                      children: [
-                        Expanded(child: _tabPill(0, 'Overview', Icons.info_outline_rounded)),
-                        Expanded(child: _tabPill(1, 'Specs', Icons.memory_rounded)),
-                        Expanded(child: _tabPill(2, 'Usage', Icons.hub_outlined)),
-                        Expanded(child: _tabPill(3, 'History', Icons.history_rounded)),
-                      ],
+                    // Shared 4-tab bar: horizontally scrollable natural pills so labels NEVER truncate
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _tabPill(0, 'Overview', Icons.info_outline_rounded),
+                          _tabPill(1, 'Specs', Icons.memory_rounded),
+                          _tabPill(2, 'Usage', Icons.hub_outlined),
+                          _tabPill(3, 'History', Icons.history_rounded),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 14),
 
@@ -706,66 +751,67 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
                       _ => _buildHistoryTab(comp, inventory),
                     },
 
-                    const SizedBox(height: 24),
-
-                    // Taped Torn-Paper Illustration Credits card (honest registry source!)
-                    TapedPaperCard(
-                      onTap: () => context.push('/settings/credits'),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              color: ObsidianColors.surfacePrimary
-                                  .withValues(alpha: 0.65),
-                              borderRadius: BorderRadius.circular(10),
+                    // Taped Torn-Paper Illustration Credits card (respects Settings preference!)
+                    if (settings.showIllustrationCredits) ...[
+                      const SizedBox(height: 24),
+                      TapedPaperCard(
+                        onTap: () => context.push('/settings/credits'),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: ObsidianColors.surfacePrimary
+                                    .withValues(alpha: 0.65),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.image_outlined,
+                                size: 19,
+                                color: ObsidianColors.textPrimary,
+                              ),
                             ),
-                            child: const Icon(
-                              Icons.image_outlined,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Illustration credits',
+                                    style: ObsidianTypography.sans(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: ObsidianColors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${resolvedAsset.source.name} — ${resolvedAsset.source.author}',
+                                    style: ObsidianTypography.sans(
+                                      fontSize: 12,
+                                      color: ObsidianColors.textSecondary,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${resolvedAsset.source.licenseId} · ${resolvedAsset.tier.name}',
+                                    style: ObsidianTypography.mono(
+                                      fontSize: 11,
+                                      color: ObsidianColors.textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Icon(
+                              Icons.open_in_new_rounded,
                               size: 19,
-                              color: ObsidianColors.textPrimary,
+                              color: ObsidianColors.textSecondary,
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Illustration credits',
-                                  style: ObsidianTypography.sans(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                    color: ObsidianColors.textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${resolvedAsset.source.name} — ${resolvedAsset.source.author}',
-                                  style: ObsidianTypography.sans(
-                                    fontSize: 12,
-                                    color: ObsidianColors.textSecondary,
-                                  ),
-                                ),
-                                Text(
-                                  '${resolvedAsset.source.licenseId} · ${resolvedAsset.tier.name}',
-                                  style: ObsidianTypography.mono(
-                                    fontSize: 11,
-                                    color: ObsidianColors.textMuted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Icon(
-                            Icons.open_in_new_rounded,
-                            size: 19,
-                            color: ObsidianColors.textSecondary,
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                     const SizedBox(height: 18),
 
                     // Maker Personality Footer
@@ -806,7 +852,7 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
   Widget _tabPill(int index, String label, IconData icon) {
     final selected = _selectedTab == index;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
+      padding: const EdgeInsets.only(right: 6),
       child: Material(
         color: selected ? ObsidianColors.sageTint : Colors.transparent,
         borderRadius: BorderRadius.circular(999),
@@ -814,37 +860,33 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
           borderRadius: BorderRadius.circular(999),
           onTap: () => setState(() => _selectedTab = index),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(999),
               border: Border.all(
                 color: selected ? ObsidianColors.sageBorder : Colors.transparent,
               ),
             ),
-            alignment: Alignment.center,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
                   icon,
-                  size: 14.5,
+                  size: 16,
                   color: selected
                       ? ObsidianColors.textPrimary
                       : ObsidianColors.textSecondary,
                 ),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ObsidianTypography.sans(
-                      fontSize: 12.2,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      color: selected
-                          ? ObsidianColors.textPrimary
-                          : ObsidianColors.textSecondary,
-                    ),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  softWrap: false,
+                  style: ObsidianTypography.sans(
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: selected
+                        ? ObsidianColors.textPrimary
+                        : ObsidianColors.textSecondary,
                   ),
                 ),
               ],
@@ -1076,6 +1118,78 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
           ),
         ],
 
+        // Incoming procurement card (only when real pending orders exist)
+        Builder(builder: (_) {
+          final proc = context.watch<ProcurementProvider>();
+          final pending = proc.pendingOrdersForComponent(comp.id);
+          final incoming = proc.incomingQuantityForComponent(comp.id);
+          if (pending.isEmpty || incoming <= 0) return const SizedBox.shrink();
+          DateTime? earliestEta;
+          for (final o in pending) {
+            if (o.expectedDeliveryDate != null &&
+                (earliestEta == null ||
+                    o.expectedDeliveryDate!.isBefore(earliestEta))) {
+              earliestEta = o.expectedDeliveryDate;
+            }
+          }
+          return Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: ObsidianColors.amberTint,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: ObsidianColors.amber.withValues(alpha: 0.45),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.local_shipping_outlined,
+                    size: 20,
+                    color: ObsidianColors.amber,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Incoming · $incoming unit${incoming == 1 ? '' : 's'} · ${pending.length} order${pending.length == 1 ? '' : 's'}',
+                          style: ObsidianTypography.sans(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: ObsidianColors.amber,
+                          ),
+                        ),
+                        if (earliestEta != null)
+                          Text(
+                            'Expected ${DateFormat('MMM d').format(earliestEta)}',
+                            style: ObsidianTypography.mono(
+                              fontSize: 11,
+                              color: ObsidianColors.textSecondary,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      if (pending.length == 1) {
+                        context.push('/orders/${pending.first.id}');
+                      } else {
+                        context.push('/orders?componentId=${comp.id}');
+                      }
+                    },
+                    child: const Text('View'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+
         const SizedBox(height: 16),
 
         // Primary Save CTA matching reference
@@ -1089,7 +1203,7 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
         ),
         const SizedBox(height: 10),
 
-        // Preserved operational inventory workflows: Checkout & Restock
+        // Operational inventory workflows: Checkout, Restock & Order More
         Row(
           children: [
             Expanded(
@@ -1111,6 +1225,21 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
             ),
           ],
         ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 44,
+          child: OutlinedButton.icon(
+            onPressed: () => context.push('/orders/new?componentId=${comp.id}'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: ObsidianColors.sand,
+              side: BorderSide(
+                color: ObsidianColors.sand.withValues(alpha: 0.45),
+              ),
+            ),
+            icon: const Icon(Icons.local_shipping_outlined, size: 17),
+            label: const Text('Order More'),
+          ),
+        ),
       ],
     );
   }
@@ -1119,6 +1248,39 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Row(
+          children: [
+            Text(
+              'Specifications (${comp.specs.length})',
+              style: ObsidianTypography.sans(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: ObsidianColors.textSecondary,
+              ),
+            ),
+            const Spacer(),
+            TextButton.icon(
+              onPressed: () async {
+                final picked = await SpecPickerSheet.show(
+                  context,
+                  categoryName: comp.category.name,
+                  existingKeys: comp.specs.keys.toSet(),
+                );
+                if (picked != null && picked.isNotEmpty && mounted) {
+                  final next = Map<String, String>.from(comp.specs);
+                  for (final k in picked) {
+                    next.putIfAbsent(k, () => '');
+                  }
+                  await context
+                      .read<InventoryProvider>()
+                      .updateComponent(comp.copyWith(specs: next));
+                }
+              },
+              icon: const Icon(Icons.add_rounded, size: 16),
+              label: const Text('Add Spec'),
+            ),
+          ],
+        ),
         if (comp.specs.isEmpty)
           StudioCard(
             child: Column(
@@ -1132,9 +1294,20 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
                 ),
                 const SizedBox(height: 8),
                 TextButton.icon(
-                  onPressed: () => context.push('/component/${comp.id}/edit'),
-                  icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('Add Specifications'),
+                  onPressed: () async {
+                    final picked = await SpecPickerSheet.show(
+                      context,
+                      categoryName: comp.category.name,
+                    );
+                    if (picked != null && picked.isNotEmpty && mounted) {
+                      final next = {for (final k in picked) k: ''};
+                      await context
+                          .read<InventoryProvider>()
+                          .updateComponent(comp.copyWith(specs: next));
+                    }
+                  },
+                  icon: const Icon(Icons.tune_rounded, size: 16),
+                  label: const Text('Pick Specifications'),
                 ),
               ],
             ),
@@ -1146,33 +1319,59 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
               children: [
                 for (var i = 0; i < comp.specs.length; i++) ...[
                   if (i > 0) const Divider(height: 1),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 11),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          flex: 2,
-                          child: Text(
-                            comp.specs.entries.elementAt(i).key,
-                            style: ObsidianTypography.sans(
-                              fontSize: 12.5,
-                              color: ObsidianColors.textSecondary,
+                  InkWell(
+                    onTap: () async {
+                      final entry = comp.specs.entries.elementAt(i);
+                      final updatedVal = await SpecValueEditorSheet.show(
+                        context,
+                        specKey: entry.key,
+                        initialValue: entry.value,
+                      );
+                      if (updatedVal != null && mounted) {
+                        final next = Map<String, String>.from(comp.specs);
+                        next[entry.key] = updatedVal;
+                        await context
+                            .read<InventoryProvider>()
+                            .updateComponent(comp.copyWith(specs: next));
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              comp.specs.entries.elementAt(i).key,
+                              style: ObsidianTypography.sans(
+                                fontSize: 12.5,
+                                color: ObsidianColors.textSecondary,
+                              ),
                             ),
                           ),
-                        ),
-                        Expanded(
-                          flex: 3,
-                          child: Text(
-                            comp.specs.entries.elementAt(i).value,
-                            style: ObsidianTypography.mono(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: ObsidianColors.textPrimary,
+                          Expanded(
+                            flex: 3,
+                            child: Text(
+                              comp.specs.entries.elementAt(i).value.isEmpty
+                                  ? 'Tap to set'
+                                  : comp.specs.entries.elementAt(i).value,
+                              style: ObsidianTypography.mono(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: comp.specs.entries.elementAt(i).value.isEmpty
+                                    ? ObsidianColors.sand
+                                    : ObsidianColors.textPrimary,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                          const Icon(
+                            Icons.edit_outlined,
+                            size: 14,
+                            color: ObsidianColors.textMuted,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -1495,19 +1694,31 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
         children: [
           Icon(icon, size: 19, color: ObsidianColors.textSecondary),
           const SizedBox(width: 10),
-          Text(
-            label,
-            style: ObsidianTypography.sans(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: ObsidianColors.textPrimary,
+          if (expandTrailing) ...[
+            Text(
+              label,
+              style: ObsidianTypography.sans(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: ObsidianColors.textPrimary,
+              ),
             ),
-          ),
-          const SizedBox(width: 14),
-          if (expandTrailing)
-            Expanded(child: trailing)
-          else ...[
-            const Spacer(),
+            const SizedBox(width: 14),
+            Expanded(child: trailing),
+          ] else ...[
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ObsidianTypography.sans(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: ObsidianColors.textPrimary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
             trailing,
           ],
         ],

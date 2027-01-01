@@ -4,11 +4,14 @@ import 'package:provider/provider.dart';
 import 'app/router.dart';
 import 'app/theme.dart';
 import 'core/assets/hardware_asset_registry.dart';
+import 'providers/catalogue_provider.dart';
 import 'providers/inventory_provider.dart';
+import 'providers/procurement_provider.dart';
 import 'providers/project_provider.dart';
 import 'providers/settings_provider.dart';
 import 'providers/workbench_provider.dart';
 import 'services/local_storage_service.dart';
+import 'services/spec_dictionary_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,8 +29,11 @@ void main() async {
   final results = await Future.wait([
     LocalStorageService.init(),
     HardwareAssetRegistry.instance.ensureLoaded(),
+    SpecDictionaryService.instance.ensureLoaded(),
   ]);
   final storageService = results[0] as LocalStorageService;
+  final catalogueProvider = CatalogueProvider(storageService);
+  await catalogueProvider.ensureLoaded();
 
   runApp(
     MultiProvider(
@@ -44,6 +50,10 @@ void main() async {
         ChangeNotifierProvider(
           create: (_) => WorkbenchProvider(storageService),
         ),
+        ChangeNotifierProvider(
+          create: (_) => ProcurementProvider(storageService),
+        ),
+        ChangeNotifierProvider.value(value: catalogueProvider),
       ],
       child: const EloRackApp(),
     ),

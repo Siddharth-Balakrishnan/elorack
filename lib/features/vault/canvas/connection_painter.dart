@@ -3,13 +3,19 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/obsidian_colors.dart';
 import '../../../models/workbench_layout.dart';
 import 'workbench_geometry.dart';
+import 'workbench_layout_engine.dart';
 
-/// Paints graceful Bézier splines for:
+/// Paints graceful, obstacle-aware Bézier splines for:
 /// 1. Live component-to-project allocation relationships (muted sage)
 /// 2. Workbench annotation attachment curves (warm cream / sand)
+/// 3. Auto-derived procurement sticky-note attachment curves (warm sand)
+///
+/// Accepts [worldOrigin] so negative world coordinates (e.g. a node placed
+/// left of Rack A) map seamlessly into the canvas Stack's local coordinate space.
 class WorkbenchConnectionPainter extends CustomPainter {
   final List<AllocationEdge> edges;
   final List<WorkbenchAnnotation> annotations;
+  final List<ProcurementStickySpec> procurementStickies;
   final Map<String, Rect> componentRects;
   final Map<String, Rect> rackRects;
   final Map<String, Rect> projectRects;
@@ -17,10 +23,12 @@ class WorkbenchConnectionPainter extends CustomPainter {
   final String? selectedComponentId;
   final String? selectedProjectId;
   final double zoomScale;
+  final Offset worldOrigin;
 
   const WorkbenchConnectionPainter({
     required this.edges,
     required this.annotations,
+    this.procurementStickies = const [],
     required this.componentRects,
     required this.rackRects,
     required this.projectRects,
@@ -28,14 +36,17 @@ class WorkbenchConnectionPainter extends CustomPainter {
     this.selectedComponentId,
     this.selectedProjectId,
     this.zoomScale = 1.0,
+    this.worldOrigin = Offset.zero,
   });
+
+  Rect _local(Rect r) => r.shift(-worldOrigin);
 
   @override
   void paint(Canvas canvas, Size size) {
     final hasSelection =
         selectedComponentId != null || selectedProjectId != null;
 
-    // 1. Project allocation curves
+    // 1. Project allocation curves (routed cleanly around unrelated racks)
     if (showProjectConnections) {
       for (final edge in edges) {
         final isEmphasized = edge.componentId == selectedComponentId ||
@@ -56,12 +67,20 @@ class WorkbenchConnectionPainter extends CustomPainter {
                     : ObsidianColors.sage)
             .withValues(alpha: alpha);
 
-        final (start, end, c1, c2) =
-            _computeSpline(edge.sourceRect, edge.targetRect);
+        final src = _local(edge.sourceRect);
+        final dst = _local(edge.targetRect);
 
-        final path = Path()
-          ..moveTo(start.dx, start.dy)
-          ..cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, end.dx, end.dy);
+        // Identify unrelated rack obstacles so lines detour through corridors
+        final blockers = <Rect>[];
+        for (final rr in rackRects.values) {
+          final lr = _local(rr);
+          if (!lr.overlaps(src.inflate(2)) && !lr.overlaps(dst.inflate(2))) {
+            blockers.add(lr);
+          }
+        }
+
+        final (start, end, path, midPoint) =
+            _buildRoutedSpline(src, dst, blockers);
 
         final stroke = Paint()
           ..color = color
@@ -71,7 +90,6 @@ class WorkbenchConnectionPainter extends CustomPainter {
 
         canvas.drawPath(path, stroke);
 
-        // Anchor ports
         final portRadius = isEmphasized ? 4.2 : 3.2;
         canvas.drawCircle(
           start,
@@ -92,10 +110,8 @@ class WorkbenchConnectionPainter extends CustomPainter {
           Paint()..color = color,
         );
 
-        // Show exact allocation quantity badge on emphasized edge or high zoom
         if (isEmphasized || (zoomScale >= 1.18 && !hasSelection)) {
-          final mid = _cubicPoint(start, c1, c2, end, 0.5);
-          _drawQtyBadge(canvas, mid, '×${edge.quantity}', isEmphasized);
+          _drawQtyBadge(canvas, midPoint, '×${edge.quantity}', isEmphasized);
         }
       }
     }
@@ -107,28 +123,26 @@ class WorkbenchConnectionPainter extends CustomPainter {
         continue;
       }
 
-      Rect? target;
+      Rect? targetWorld;
       if (note.attachedType == AnnotationAttachmentType.component) {
-        target = componentRects[note.attachedId!];
+        targetWorld = componentRects[note.attachedId!];
       } else if (note.attachedType == AnnotationAttachmentType.rack) {
-        target = rackRects[note.attachedId!];
+        targetWorld = rackRects[note.attachedId!];
       } else if (note.attachedType == AnnotationAttachmentType.project) {
-        target = projectRects[note.attachedId!];
+        targetWorld = projectRects[note.attachedId!];
       }
-      if (target == null) continue;
+      if (targetWorld == null) continue;
 
-      // Skip long line if sticker sits directly on top of its component
-      final noteCenter = Offset(note.x + 52, note.y + 28);
+      final target = _local(targetWorld);
+      final noteLocal = _local(Rect.fromLTWH(note.x, note.y, 108, 60));
+      final noteCenter = noteLocal.center;
       final dist = (noteCenter - target.center).distance;
       if (dist < 115 && note.type == AnnotationType.warningSticker) {
         continue;
       }
 
       final start = _nearestEdgePoint(target, noteCenter);
-      final end = _nearestEdgePoint(
-        Rect.fromLTWH(note.x, note.y, 108, 60),
-        start,
-      );
+      final end = _nearestEdgePoint(noteLocal, start);
       final ctrl = Offset(
         (start.dx + end.dx) / 2,
         start.dy + (end.dy - start.dy) * 0.25 + (dist > 140 ? 22 : -14),
@@ -152,14 +166,8 @@ class WorkbenchConnectionPainter extends CustomPainter {
           ..strokeCap = StrokeCap.round,
       );
 
-      // Anchor dot on target
-      canvas.drawCircle(
-        start,
-        3.5,
-        Paint()..color = color,
-      );
+      canvas.drawCircle(start, 3.5, Paint()..color = color);
 
-      // Subtle arrowhead pointing to target for testedBadge
       if (note.type == AnnotationType.testedBadge) {
         final angle = math.atan2(start.dy - ctrl.dy, start.dx - ctrl.dx);
         final a1 = Offset(
@@ -184,18 +192,48 @@ class WorkbenchConnectionPainter extends CustomPainter {
         );
       }
     }
+
+    // 3. Auto-derived procurement sticky note attachment splines (warm sand)
+    for (final sticky in procurementStickies) {
+      final targetWorld = componentRects[sticky.componentId];
+      if (targetWorld == null) continue;
+      final target = _local(targetWorld);
+      final stickyRect = _local(sticky.rect);
+      final start = _nearestEdgePoint(target, stickyRect.center);
+      final end = _nearestEdgePoint(stickyRect, start);
+      final midX = (start.dx + end.dx) * 0.5;
+      final ctrl1 = Offset(midX, start.dy + 16);
+      final ctrl2 = Offset(midX, end.dy - 12);
+
+      final color = ObsidianColors.stickyYellow.withValues(alpha: 0.72);
+      final path = Path()
+        ..moveTo(start.dx, start.dy)
+        ..cubicTo(ctrl1.dx, ctrl1.dy, ctrl2.dx, ctrl2.dy, end.dx, end.dy);
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.35
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawCircle(start, 3.4, Paint()..color = color);
+    }
   }
 
-  (Offset, Offset, Offset, Offset) _computeSpline(Rect src, Rect dst) {
+  (Offset, Offset, Path, Offset) _buildRoutedSpline(
+    Rect src,
+    Rect dst,
+    List<Rect> blockers,
+  ) {
     final sCenter = src.center;
     final dCenter = dst.center;
-
-    final Offset start;
-    final Offset end;
     final dx = dCenter.dx - sCenter.dx;
     final dy = dCenter.dy - sCenter.dy;
 
-    if (dx.abs() > 140) {
+    final Offset start;
+    final Offset end;
+    if (dx.abs() >= dy.abs() * 0.65 && dx.abs() > 80) {
       if (dx > 0) {
         start = Offset(src.right - 2, src.center.dy);
         end = Offset(dst.left, dst.center.dy);
@@ -203,19 +241,82 @@ class WorkbenchConnectionPainter extends CustomPainter {
         start = Offset(src.left + 2, src.center.dy);
         end = Offset(dst.right, dst.center.dy);
       }
-      final midX = (start.dx + end.dx) * 0.5;
-      return (start, end, Offset(midX, start.dy), Offset(midX, end.dy));
     } else {
       if (dy > 0) {
-        start = Offset(src.center.dx + 46, src.bottom - 10);
-        end = Offset(dst.center.dx + 24, dst.top);
+        start = Offset(src.center.dx, src.bottom - 2);
+        end = Offset(dst.center.dx, dst.top);
       } else {
-        start = Offset(src.center.dx + 46, src.top + 10);
-        end = Offset(dst.center.dx + 24, dst.bottom);
+        start = Offset(src.center.dx, src.top + 2);
+        end = Offset(dst.center.dx, dst.bottom);
       }
-      final midY = (start.dy + end.dy) * 0.5;
-      return (start, end, Offset(start.dx, midY), Offset(end.dx, midY));
     }
+
+    // Check if direct straight segment cuts through an unrelated rack
+    Rect? hitBlocker;
+    for (final b in blockers) {
+      if (_segmentIntersectsRect(start, end, b.deflate(6))) {
+        hitBlocker = b;
+        break;
+      }
+    }
+
+    if (hitBlocker == null) {
+      final path = Path()..moveTo(start.dx, start.dy);
+      if (dx.abs() >= dy.abs() * 0.65 && dx.abs() > 80) {
+        final midX = (start.dx + end.dx) * 0.5;
+        final c1 = Offset(midX, start.dy);
+        final c2 = Offset(midX, end.dy);
+        path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, end.dx, end.dy);
+        return (start, end, path, _cubicPoint(start, c1, c2, end, 0.5));
+      } else {
+        final midY = (start.dy + end.dy) * 0.5;
+        final c1 = Offset(start.dx, midY);
+        final c2 = Offset(end.dx, midY);
+        path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, end.dx, end.dy);
+        return (start, end, path, _cubicPoint(start, c1, c2, end, 0.5));
+      }
+    }
+
+    // Detour smoothly through the nearest horizontal or vertical corridor around hitBlocker
+    final pad = 16.0;
+    final candidates = [
+      Offset((start.dx + end.dx) / 2, hitBlocker.top - pad),
+      Offset((start.dx + end.dx) / 2, hitBlocker.bottom + pad),
+      Offset(hitBlocker.left - pad, (start.dy + end.dy) / 2),
+      Offset(hitBlocker.right + pad, (start.dy + end.dy) / 2),
+    ];
+    candidates.sort((a, b) =>
+        ((a - start).distance + (end - a).distance)
+            .compareTo((b - start).distance + (end - b).distance));
+    final wp = candidates.first;
+
+    final path = Path()
+      ..moveTo(start.dx, start.dy)
+      ..quadraticBezierTo(wp.dx, wp.dy, end.dx, end.dy);
+    final mid = Offset(
+      0.25 * start.dx + 0.5 * wp.dx + 0.25 * end.dx,
+      0.25 * start.dy + 0.5 * wp.dy + 0.25 * end.dy,
+    );
+    return (start, end, path, mid);
+  }
+
+  bool _segmentIntersectsRect(Offset a, Offset b, Rect r) {
+    if (r.contains(a) || r.contains(b)) return true;
+    return _segCross(a, b, r.topLeft, r.topRight) ||
+        _segCross(a, b, r.topRight, r.bottomRight) ||
+        _segCross(a, b, r.bottomRight, r.bottomLeft) ||
+        _segCross(a, b, r.bottomLeft, r.topLeft);
+  }
+
+  bool _segCross(Offset a, Offset b, Offset c, Offset d) {
+    double cr(Offset o, Offset p, Offset q) =>
+        (p.dx - o.dx) * (q.dy - o.dy) - (p.dy - o.dy) * (q.dx - o.dx);
+    final d1 = cr(c, d, a);
+    final d2 = cr(c, d, b);
+    final d3 = cr(a, b, c);
+    final d4 = cr(a, b, d);
+    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
+        ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
   }
 
   Offset _nearestEdgePoint(Rect rect, Offset target) {

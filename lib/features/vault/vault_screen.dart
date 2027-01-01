@@ -1,18 +1,19 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/assets/hardware_illustration.dart';
-import '../../core/constants/app_typography.dart';
 import '../../core/theme/obsidian_colors.dart';
 import '../../core/theme/obsidian_tokens.dart';
 import '../../core/theme/obsidian_typography.dart';
 import '../../core/widgets/studio_background.dart';
 import '../../core/widgets/studio_doodles.dart';
-import '../../core/widgets/studio_header.dart';
 import '../../models/hardware_component.dart';
+import '../../models/hardware_project.dart';
 import '../../models/workbench_layout.dart';
 import '../../providers/inventory_provider.dart';
+import '../../providers/procurement_provider.dart';
 import '../../providers/project_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/workbench_provider.dart';
@@ -21,8 +22,9 @@ import '../../widgets/quick_add_sheet.dart';
 import 'canvas/canvas_toolbar.dart';
 import 'canvas/connection_painter.dart';
 import 'canvas/minimap.dart';
-import 'canvas/workbench_geometry.dart';
+import 'canvas/workbench_layout_engine.dart';
 import 'widgets/annotation_editor_sheet.dart';
+import 'widgets/vault_filter_sheet.dart';
 import 'widgets/vault_nodes.dart';
 import 'widgets/workbench_annotation_widget.dart';
 
@@ -43,11 +45,14 @@ class _VaultScreenState extends State<VaultScreen>
   Animation<Matrix4>? _matrixAnimation;
 
   Size _viewportSize = const Size(390, 560);
-  double _currentScale = 0.62;
+  double _currentScale = 0.72;
   CanvasLod _lod = CanvasLod.normal;
   bool _initialFitDone = false;
 
   bool _isArrangeMode = false;
+  bool _isToolbarExpanded = false;
+  VaultFilterState _filter = VaultFilterState.empty;
+
   String? _selectedComponentId;
   String? _selectedProjectId;
   String? _highlightedComponentId;
@@ -56,6 +61,166 @@ class _VaultScreenState extends State<VaultScreen>
   final Map<String, Offset> _rackDragDeltas = {};
   final Map<String, Offset> _projDragDeltas = {};
   final Map<String, Offset> _noteDragDeltas = {};
+
+  // Geometry-only layout cache (NEVER caches HardwareComponent/Project snapshots!)
+  String? _cachedLayoutKey;
+  ResolvedWorkbenchLayout? _cachedLayout;
+  Offset _lastWorldOrigin = Offset.zero;
+
+  ResolvedWorkbenchLayout _resolveLayout({
+    required InventoryProvider inventory,
+    required ProjectProvider projectProvider,
+    required WorkbenchProvider workbench,
+    required ProcurementProvider procurement,
+  }) {
+    final components = inventory.components;
+    final projects = projectProvider.projects;
+    final racks = workbench.racks;
+    final projNodes = workbench.projectNodes;
+    final notes = workbench.annotations;
+    final pendingOrders = procurement.pendingOrders;
+
+    final sb = StringBuffer()
+      ..write('c:')
+      ..write(components.length);
+    for (final c in components) {
+      sb
+        ..write('|')
+        ..write(c.id)
+        ..write('@')
+        ..write(c.effectiveRackId);
+    }
+    sb
+      ..write(';p:')
+      ..write(projects.length);
+    for (final p in projects) {
+      sb
+        ..write('|')
+        ..write(p.id);
+      for (final a in p.allocations) {
+        if (a.quantity > 0) {
+          sb
+            ..write(':')
+            ..write(a.componentId)
+            ..write('=')
+            ..write(a.quantity);
+        }
+      }
+    }
+    sb
+      ..write(';r:')
+      ..write(racks.length);
+    for (final r in racks) {
+      sb
+        ..write('|')
+        ..write(r.rackId)
+        ..write(':')
+        ..write(r.x.toStringAsFixed(1))
+        ..write(',')
+        ..write(r.y.toStringAsFixed(1))
+        ..write(r.isPinned ? '!' : '');
+    }
+    sb
+      ..write(';n:')
+      ..write(projNodes.length);
+    for (final n in projNodes) {
+      sb
+        ..write('|')
+        ..write(n.projectId)
+        ..write(':')
+        ..write(n.x.toStringAsFixed(1))
+        ..write(',')
+        ..write(n.y.toStringAsFixed(1))
+        ..write(n.isPinned ? '!' : '');
+    }
+    sb
+      ..write(';a:')
+      ..write(notes.length);
+    for (final a in notes) {
+      sb
+        ..write('|')
+        ..write(a.id)
+        ..write(':')
+        ..write(a.x.toStringAsFixed(1))
+        ..write(',')
+        ..write(a.y.toStringAsFixed(1))
+        ..write(':')
+        ..write(a.text);
+    }
+    sb
+      ..write(';o:')
+      ..write(pendingOrders.length);
+    for (final o in pendingOrders) {
+      sb
+        ..write('|')
+        ..write(o.id)
+        ..write(':')
+        ..write(o.status.name)
+        ..write(':')
+        ..write(o.expectedDeliveryDate?.millisecondsSinceEpoch ?? 0);
+      for (final i in o.items) {
+        sb
+          ..write(':')
+          ..write(i.componentId ?? '')
+          ..write('=')
+          ..write(i.outstandingQuantity);
+      }
+    }
+    if (_rackDragDeltas.isNotEmpty) {
+      sb.write(';rd:');
+      for (final e in _rackDragDeltas.entries) {
+        sb.write(
+            '${e.key}:${e.value.dx.toStringAsFixed(1)},${e.value.dy.toStringAsFixed(1)}|');
+      }
+    }
+    if (_projDragDeltas.isNotEmpty) {
+      sb.write(';pd:');
+      for (final e in _projDragDeltas.entries) {
+        sb.write(
+            '${e.key}:${e.value.dx.toStringAsFixed(1)},${e.value.dy.toStringAsFixed(1)}|');
+      }
+    }
+    if (_noteDragDeltas.isNotEmpty) {
+      sb.write(';nd:');
+      for (final e in _noteDragDeltas.entries) {
+        sb.write(
+            '${e.key}:${e.value.dx.toStringAsFixed(1)},${e.value.dy.toStringAsFixed(1)}|');
+      }
+    }
+
+    final key = sb.toString();
+    if (_cachedLayout != null && _cachedLayoutKey == key) {
+      return _cachedLayout!;
+    }
+    final next = WorkbenchLayoutEngine.compute(
+      components: components,
+      projects: projects,
+      preferredRacks: racks,
+      preferredProjectNodes: projNodes,
+      userAnnotations: notes,
+      pendingOrders: pendingOrders,
+      rackDragDeltas: _rackDragDeltas,
+      projectDragDeltas: _projDragDeltas,
+      noteDragDeltas: _noteDragDeltas,
+    );
+
+    // Keep the visible camera steady if worldOrigin shifted (e.g. dragging left of Rack A)
+    if (_initialFitDone && _lastWorldOrigin != next.worldOrigin) {
+      final delta = next.worldOrigin - _lastWorldOrigin;
+      final cur = _txController.value;
+      final scale = cur.getMaxScaleOnAxis();
+      final shifted = cur.clone()
+        ..storage[12] = cur.storage[12] + delta.dx * scale
+        ..storage[13] = cur.storage[13] + delta.dy * scale;
+      _txController.removeListener(_onTransformChanged);
+      _txController.value = shifted;
+      _txController.addListener(_onTransformChanged);
+    }
+    _lastWorldOrigin = next.worldOrigin;
+    _cachedLayoutKey = key;
+    _cachedLayout = next;
+    return next;
+  }
 
   @override
   void initState() {
@@ -85,7 +250,6 @@ class _VaultScreenState extends State<VaultScreen>
     final scale = _txController.value.getMaxScaleOnAxis();
     if ((scale - _currentScale).abs() > 0.015) {
       CanvasLod nextLod = _lod;
-      // Hysteresis thresholds to prevent LOD flickering
       if (scale < 0.46) {
         nextLod = CanvasLod.overview;
       } else if (scale > 0.52 && scale < 1.12) {
@@ -97,9 +261,8 @@ class _VaultScreenState extends State<VaultScreen>
         _currentScale = scale;
         _lod = nextLod;
       });
-    } else {
-      // Notify minimap via cheap rebuild only when panning noticeably
-      if (mounted) setState(() {});
+    } else if (mounted) {
+      setState(() {});
     }
   }
 
@@ -113,13 +276,14 @@ class _VaultScreenState extends State<VaultScreen>
     _animController.forward(from: 0);
   }
 
-  void _setInitialFit(Size worldSize, Map<String, Rect> rackRects) {
+  void _setInitialFit(ResolvedWorkbenchLayout layout) {
     if (_initialFitDone || _viewportSize.width <= 0) return;
     _initialFitDone = true;
-    // Frame Rack A, Rack B, Rack C, Rack D & Smart Garden cleanly clear of toolbar
-    final scale = (_viewportSize.width / 710.0).clamp(0.54, 0.82);
-    const tx = 8.0;
-    const ty = -4.0;
+    _lastWorldOrigin = layout.worldOrigin;
+    final scale = (_viewportSize.width / 540.0).clamp(0.68, 0.90);
+    // Focus comfortably on Rack A & Rack B rather than empty negative padding
+    final tx = 4.0 + layout.worldOrigin.dx * scale;
+    final ty = -8.0 + layout.worldOrigin.dy * scale;
     final m = Matrix4.identity()
       ..translateByDouble(tx, ty, 0, 1)
       ..scaleByDouble(scale, scale, 1, 1);
@@ -129,24 +293,41 @@ class _VaultScreenState extends State<VaultScreen>
     _currentScale = scale;
   }
 
-  void _fitToView(Size worldSize, Map<String, Rect> rackRects,
-      Map<String, Rect> projectRects) {
+  void _fitToView(
+    ResolvedWorkbenchLayout layout, {
+    List<HardwareComponent>? focusFiltered,
+  }) {
     double minX = double.infinity;
     double minY = double.infinity;
     double maxX = double.negativeInfinity;
     double maxY = double.negativeInfinity;
 
-    for (final r in [...rackRects.values, ...projectRects.values]) {
-      minX = math.min(minX, r.left);
-      minY = math.min(minY, r.top);
-      maxX = math.max(maxX, r.right);
-      maxY = math.max(maxY, r.bottom);
+    final targetRects = <Rect>[];
+    if (focusFiltered != null &&
+        focusFiltered.isNotEmpty &&
+        !_filter.isEmpty) {
+      for (final c in focusFiltered) {
+        final r = layout.componentRects[c.id];
+        if (r != null) targetRects.add(r);
+      }
+    } else {
+      targetRects.addAll(layout.rackRects.values);
+      targetRects.addAll(layout.projectRects.values);
+      targetRects.addAll(layout.procurementStickies.map((s) => s.rect));
+    }
+
+    for (final r in targetRects) {
+      final lr = layout.toLocalRect(r);
+      minX = math.min(minX, lr.left);
+      minY = math.min(minY, lr.top);
+      maxX = math.max(maxX, lr.right);
+      maxY = math.max(maxY, lr.bottom);
     }
     if (!minX.isFinite) {
       minX = 0;
       minY = 0;
-      maxX = worldSize.width;
-      maxY = worldSize.height;
+      maxX = layout.worldSize.width;
+      maxY = layout.worldSize.height;
     }
 
     const pad = 28.0;
@@ -155,7 +336,7 @@ class _VaultScreenState extends State<VaultScreen>
     final usableH = math.max(200.0, _viewportSize.height - 96);
     final scale = math
         .min(_viewportSize.width / contentW, usableH / contentH)
-        .clamp(0.38, 1.4);
+        .clamp(0.32, 1.35);
 
     final cx = (minX + maxX) / 2;
     final cy = (minY + maxY) / 2;
@@ -171,18 +352,18 @@ class _VaultScreenState extends State<VaultScreen>
   void _zoomBy(double factor) {
     final cur = _txController.value;
     final curScale = cur.getMaxScaleOnAxis();
-    final nextScale = (curScale * factor).clamp(0.35, 2.2);
+    final nextScale = (curScale * factor).clamp(0.30, 2.2);
     final ratio = nextScale / curScale;
+    if ((ratio - 1.0).abs() < 0.001) return;
 
     final focal = Offset(_viewportSize.width / 2, _viewportSize.height * 0.42);
     final tx = cur.storage[12];
     final ty = cur.storage[13];
-    final worldX = (focal.dx - tx) / curScale;
-    final worldY = (focal.dy - ty) / curScale;
-    final newTx = focal.dx - worldX * nextScale;
-    final newTy = focal.dy - worldY * nextScale;
+    final localX = (focal.dx - tx) / curScale;
+    final localY = (focal.dy - ty) / curScale;
+    final newTx = focal.dx - localX * nextScale;
+    final newTy = focal.dy - localY * nextScale;
 
-    if ((ratio - 1.0).abs() < 0.001) return;
     final target = Matrix4.identity()
       ..translateByDouble(newTx, newTy, 0, 1)
       ..scaleByDouble(nextScale, nextScale, 1, 1);
@@ -190,10 +371,11 @@ class _VaultScreenState extends State<VaultScreen>
   }
 
   void _panToWorldCenter(Offset worldCenter, {double? scale}) {
+    final localCenter = worldCenter - _lastWorldOrigin;
     final targetScale =
-        (scale ?? _txController.value.getMaxScaleOnAxis()).clamp(0.35, 2.2);
-    final tx = _viewportSize.width / 2 - worldCenter.dx * targetScale;
-    final ty = (_viewportSize.height * 0.44) - worldCenter.dy * targetScale;
+        (scale ?? _txController.value.getMaxScaleOnAxis()).clamp(0.30, 2.2);
+    final tx = _viewportSize.width / 2 - localCenter.dx * targetScale;
+    final ty = (_viewportSize.height * 0.44) - localCenter.dy * targetScale;
     final m = Matrix4.identity()
       ..translateByDouble(tx, ty, 0, 1)
       ..scaleByDouble(targetScale, targetScale, 1, 1);
@@ -203,12 +385,20 @@ class _VaultScreenState extends State<VaultScreen>
   Rect _viewportInWorld() {
     final m = _txController.value;
     final inv = Matrix4.tryInvert(m);
-    if (inv == null) return Rect.fromLTWH(0, 0, _viewportSize.width, _viewportSize.height);
-    final tl = MatrixUtils.transformPoint(inv, Offset.zero);
+    if (inv == null) {
+      return Rect.fromLTWH(
+        _lastWorldOrigin.dx,
+        _lastWorldOrigin.dy,
+        _viewportSize.width,
+        _viewportSize.height,
+      );
+    }
+    final tl = MatrixUtils.transformPoint(inv, Offset.zero) + _lastWorldOrigin;
     final br = MatrixUtils.transformPoint(
-      inv,
-      Offset(_viewportSize.width, _viewportSize.height),
-    );
+          inv,
+          Offset(_viewportSize.width, _viewportSize.height),
+        ) +
+        _lastWorldOrigin;
     return Rect.fromPoints(tl, br);
   }
 
@@ -230,11 +420,162 @@ class _VaultScreenState extends State<VaultScreen>
     });
   }
 
+  void _openProjectProfile(String projectId) {
+    if (!mounted) return;
+    context.push('/project/$projectId');
+  }
+
+  Future<void> _openFilters(List<HardwareComponent> all) async {
+    final rackIds = all.map((c) => c.effectiveRackId).toSet().toList()..sort();
+    final tags = all
+        .expand((c) => c.tags.map((t) => t.toLowerCase()))
+        .toSet()
+        .toList()
+      ..sort();
+    final next = await VaultFilterSheet.show(
+      context,
+      initial: _filter,
+      availableRackIds: rackIds,
+      availableTags: tags,
+    );
+    if (next != null && mounted) {
+      setState(() => _filter = next);
+    }
+  }
+
+  Future<void> _triggerAutoArrange(
+    BuildContext context,
+    WorkbenchProvider workbench,
+    List<HardwareComponent> components,
+    List<HardwareProject> projects,
+  ) async {
+    var resetPins = false;
+    if (workbench.hasPinnedNodes) {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Auto Arrange'),
+          content: const Text(
+            'You have manually pinned node positions on the workbench. Keep them where they are, or reset all positions?',
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.pop(ctx, 'keep'),
+              child: const Text('Keep Pinned'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, 'reset'),
+              child: const Text('Reset All'),
+            ),
+          ],
+        ),
+      );
+      if (choice == null) return;
+      resetPins = choice == 'reset';
+    }
+
+    final (arrangedRacks, arrangedProjects) = WorkbenchLayoutEngine.autoArrange(
+      components: components,
+      projects: projects,
+      existingRacks: workbench.racks,
+      existingProjects: workbench.projectNodes,
+      resetPins: resetPins,
+    );
+    await workbench.applyAutoArrange(
+      arrangedRacks,
+      arrangedProjects,
+      resetPins: resetPins,
+    );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(milliseconds: 1100),
+          content: Text('Workbench auto-arranged cleanly.'),
+        ),
+      );
+    }
+  }
+
+  void _showProjectActionsSheet(
+    BuildContext context,
+    HardwareProject p,
+    bool isPinned,
+  ) {
+    showModalBottomSheet(
+      context: context,
+      useRootNavigator: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        decoration: const BoxDecoration(
+          color: ObsidianColors.surfacePrimary,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(
+            top: BorderSide(color: ObsidianColors.outline),
+            left: BorderSide(color: ObsidianColors.outline),
+            right: BorderSide(color: ObsidianColors.outline),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  p.name,
+                  style: ObsidianTypography.sans(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _sheetAction(
+                  icon: Icons.open_in_new_rounded,
+                  label: 'Open Project Profile',
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _openProjectProfile(p.id);
+                  },
+                ),
+                if (isPinned)
+                  _sheetAction(
+                    icon: Icons.push_pin_outlined,
+                    label: 'Unpin (Auto Position)',
+                    onTap: () async {
+                      Navigator.pop(ctx);
+                      await context
+                          .read<WorkbenchProvider>()
+                          .unpinProjectNode(p.id);
+                    },
+                  ),
+                _sheetAction(
+                  icon: Icons.hub_outlined,
+                  label: 'Highlight Connections',
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    setState(() {
+                      _selectedProjectId = p.id;
+                      _selectedComponentId = null;
+                    });
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showComponentActionsSheet(
     BuildContext context,
     HardwareComponent comp,
     Rect? compRect,
   ) {
+    final procurement = context.read<ProcurementProvider>();
+    final incoming = procurement.incomingQuantityForComponent(comp.id);
+
     showModalBottomSheet(
       context: context,
       useRootNavigator: true,
@@ -285,8 +626,10 @@ class _VaultScreenState extends State<VaultScreen>
                             ),
                           ),
                           Text(
-                            '${comp.sku} · ${comp.availableQuantity}/${comp.totalQuantity} avail',
-                            style: ObsidianTypography.mono(fontSize: 11.5),
+                            incoming > 0
+                                ? '${comp.sku} · ${comp.availableQuantity}/${comp.totalQuantity} avail · $incoming incoming'
+                                : '${comp.sku} · ${comp.availableQuantity}/${comp.totalQuantity} avail',
+                            style: ObsidianTypography.mono(fontSize: 11),
                           ),
                         ],
                       ),
@@ -314,16 +657,28 @@ class _VaultScreenState extends State<VaultScreen>
                       : null,
                 ),
                 _sheetAction(
+                  icon: Icons.local_shipping_outlined,
+                  label: 'Order More / Record Purchase',
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    context.push('/orders/new?componentId=${comp.id}');
+                  },
+                ),
+                _sheetAction(
                   icon: Icons.add_box_outlined,
                   label: 'Quick Restock (+5)',
                   onTap: () async {
                     Navigator.pop(ctx);
-                    await context
-                        .read<InventoryProvider>()
-                        .restockComponent(comp.id, 5, note: 'Quick restock from Vault');
+                    await context.read<InventoryProvider>().restockComponent(
+                          comp.id,
+                          5,
+                          note: 'Quick restock from Vault',
+                        );
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Restocked 5 units of ${comp.name}.')),
+                        SnackBar(
+                          content: Text('Restocked 5 units of ${comp.name}.'),
+                        ),
                       );
                     }
                   },
@@ -350,17 +705,6 @@ class _VaultScreenState extends State<VaultScreen>
                       initialAttachType: AnnotationAttachmentType.component,
                       initialAttachId: comp.id,
                     );
-                  },
-                ),
-                _sheetAction(
-                  icon: Icons.hub_outlined,
-                  label: 'Highlight Connections',
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    setState(() {
-                      _selectedComponentId = comp.id;
-                      _selectedProjectId = null;
-                    });
                   },
                 ),
               ],
@@ -401,69 +745,95 @@ class _VaultScreenState extends State<VaultScreen>
     );
   }
 
+  Widget _compactIconBtn({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+    bool isActive = false,
+    bool showDot = false,
+    Color? activeColor,
+  }) {
+    final tint = activeColor ?? ObsidianColors.sage;
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: isActive
+            ? tint.withValues(alpha: 0.16)
+            : ObsidianColors.surfaceSecondary,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isActive
+                    ? tint.withValues(alpha: 0.55)
+                    : ObsidianColors.outline,
+              ),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(
+                  icon,
+                  size: 19,
+                  color: isActive ? tint : ObsidianColors.textPrimary,
+                ),
+                if (showDot)
+                  Positioned(
+                    right: 8,
+                    top: 8,
+                    child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: ObsidianColors.coral,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: ObsidianColors.surfaceSecondary,
+                          width: 1,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final inventory = context.watch<InventoryProvider>();
     final projectProvider = context.watch<ProjectProvider>();
     final settings = context.watch<SettingsProvider>();
     final workbench = context.watch<WorkbenchProvider>();
+    final procurement = context.watch<ProcurementProvider>();
 
     final components = inventory.components;
     final projects = projectProvider.projects;
     final lowStockCount = inventory.lowStockComponents.length;
+    final pendingOrdersCount = procurement.pendingOrdersCount;
 
-    // Group real inventory components by physical rack
-    final byRack = WorkbenchGeometry.groupByRack(components);
-    final rawRacks = workbench.resolveRacksForComponents(components);
-    final racks = rawRacks.map((r) {
-      final delta = _rackDragDeltas[r.rackId];
-      return delta == null ? r : r.copyWith(x: r.x + delta.dx, y: r.y + delta.dy);
-    }).toList();
-
-    final rackRects = <String, Rect>{};
-    final compRects = <String, Rect>{};
-    for (final rack in racks) {
-      final members = byRack[rack.rackId] ?? const [];
-      rackRects[rack.rackId] =
-          WorkbenchGeometry.computeRackRect(rack, members.length);
-      for (var i = 0; i < members.length; i++) {
-        compRects[members[i].id] = WorkbenchGeometry.computeComponentRect(rack, i);
-      }
-    }
-
-    // Active project nodes (any project with allocations or already placed)
-    final visibleProjects = projects
-        .where((p) => p.allocations.any((a) => a.quantity > 0))
-        .toList();
-    final rawProjNodes = workbench.resolveProjectNodes(visibleProjects);
-    final projectRects = <String, Rect>{};
-    for (final p in visibleProjects) {
-      final base = rawProjNodes[p.id]!;
-      final delta = _projDragDeltas[p.id];
-      final moved = delta == null
-          ? base
-          : base.copyWith(x: base.x + delta.dx, y: base.y + delta.dy);
-      projectRects[p.id] = WorkbenchGeometry.computeProjectRect(moved);
-    }
-
-    final liveAnnotations = workbench.annotations.map((a) {
-      final d = _noteDragDeltas[a.id];
-      return d == null ? a : a.copyWith(x: a.x + d.dx, y: a.y + d.dy);
-    }).toList();
-
-    final edges = WorkbenchGeometry.buildAllocationEdges(
-      projects: visibleProjects,
-      componentRects: compRects,
-      projectRects: projectRects,
+    // Geometry-only memoized layout (live component/project objects resolved below!)
+    final layout = _resolveLayout(
+      inventory: inventory,
+      projectProvider: projectProvider,
+      workbench: workbench,
+      procurement: procurement,
     );
 
-    final worldSize = WorkbenchGeometry.computeWorldSize(
-      rackRects: rackRects,
-      projectRects: projectRects,
-      annotations: liveAnnotations,
-    );
+    final compRects = layout.componentRects;
+    final projectRects = layout.projectRects;
+    final worldSize = layout.worldSize;
 
-    // Honor pending focus requests from Search / Project Profile / Component Details
+    // Honor pending focus requests
     if (workbench.pendingFocusComponentId != null) {
       final focusId = workbench.pendingFocusComponentId!;
       workbench.clearFocusRequest();
@@ -490,11 +860,15 @@ class _VaultScreenState extends State<VaultScreen>
       }
     }
 
-    // Search matching across name, SKU, category, bin, shelf, rack, tags, subtitle, project names
+    final filteredComponents = components
+        .where((c) => _filter.matches(c, procurement))
+        .toList();
+    final filteredIds = filteredComponents.map((c) => c.id).toSet();
+
     final query = _searchController.text.trim().toLowerCase();
     final searchMatches = query.isEmpty
         ? const <HardwareComponent>[]
-        : components.where((c) {
+        : filteredComponents.where((c) {
             final allocProjectNames = projects
                 .where((p) => p.allocations.any((a) => a.componentId == c.id))
                 .map((p) => p.name.toLowerCase());
@@ -515,50 +889,118 @@ class _VaultScreenState extends State<VaultScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Shared Header
-            StudioHeader(
-              hasAlertDot: lowStockCount > 0 && settings.lowStockAlerts,
-              onNotificationsTap: () => LowStockSheet.show(context),
-              onQuickAddTap: () => QuickAddSheet.show(
-                context,
-                onAddComponent: () => context.push('/component/new'),
-                onAddProject: () => context.push('/project/new'),
-              ),
-            ),
-
-            // Large Vault Title + Supporting Line
+            // Compact R03 Header (NO repeated EloRack | Obsidian Studio strip, NO subtitle)
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 ObsidianTokens.pagePaddingH,
-                4,
-                ObsidianTokens.pagePaddingH,
                 8,
+                ObsidianTokens.pagePaddingH,
+                6,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Vault',
-                    style: ObsidianTypography.sans(
-                      fontSize: 40,
-                      fontWeight: FontWeight.w700,
-                      color: ObsidianColors.textPrimary,
-                      letterSpacing: -1.1,
-                      height: 1.0,
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Vault',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ObsidianTypography.sans(
+                            fontSize: 32,
+                            fontWeight: FontWeight.w700,
+                            color: ObsidianColors.textPrimary,
+                            letterSpacing: -0.9,
+                            height: 1.05,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      // Orders button
+                      Material(
+                        color: pendingOrdersCount > 0
+                            ? ObsidianColors.amberTint
+                            : ObsidianColors.surfaceSecondary,
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => context.push('/orders'),
+                          child: Container(
+                            height: 38,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: pendingOrdersCount > 0
+                                    ? ObsidianColors.amber.withValues(alpha: 0.5)
+                                    : ObsidianColors.outline,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.local_shipping_outlined,
+                                  size: 15.5,
+                                  color: pendingOrdersCount > 0
+                                      ? ObsidianColors.amber
+                                      : ObsidianColors.textSecondary,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  pendingOrdersCount > 0
+                                      ? '$pendingOrdersCount'
+                                      : 'Orders',
+                                  style: ObsidianTypography.sans(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: pendingOrdersCount > 0
+                                        ? ObsidianColors.amber
+                                        : ObsidianColors.textPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      _compactIconBtn(
+                        icon: Icons.notifications_none_rounded,
+                        tooltip: 'Low stock alerts',
+                        showDot: lowStockCount > 0 && settings.lowStockAlerts,
+                        onTap: () => LowStockSheet.show(context),
+                      ),
+                      const SizedBox(width: 6),
+                      Material(
+                        color: ObsidianColors.sand,
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => QuickAddSheet.show(
+                            context,
+                            onAddComponent: () => context.push('/component/new'),
+                            onAddProject: () => context.push('/project/new'),
+                            onNewOrder: () => context.push('/orders/new'),
+                          ),
+                          child: const SizedBox(
+                            width: 38,
+                            height: 38,
+                            child: Icon(
+                              Icons.add_rounded,
+                              size: 22,
+                              color: ObsidianColors.textInverse,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Your hardware workbench',
-                    style: ObsidianTypography.sans(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w400,
-                      color: ObsidianColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 6),
 
-                  // Live inventory summary row
+                  // Compact live metrics strip
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
@@ -579,165 +1021,285 @@ class _VaultScreenState extends State<VaultScreen>
                         _summaryPipe(),
                         InkWell(
                           onTap: () => LowStockSheet.show(context),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 2,
-                            ),
-                            child: _summaryMetric(
-                              icon: Icons.warning_amber_rounded,
-                              iconColor: lowStockCount > 0
-                                  ? ObsidianColors.amber
-                                  : ObsidianColors.sage,
-                              value: '$lowStockCount',
-                              label: 'low stock',
-                              valueColor: lowStockCount > 0
-                                  ? ObsidianColors.textPrimary
-                                  : ObsidianColors.sage,
-                            ),
+                          borderRadius: BorderRadius.circular(6),
+                          child: _summaryMetric(
+                            icon: Icons.warning_amber_rounded,
+                            iconColor: lowStockCount > 0
+                                ? ObsidianColors.amber
+                                : ObsidianColors.sage,
+                            value: '$lowStockCount',
+                            label: 'low',
+                            valueColor: lowStockCount > 0
+                                ? ObsidianColors.textPrimary
+                                : ObsidianColors.sage,
                           ),
                         ),
+                        if (procurement.totalIncomingUnits > 0) ...[
+                          _summaryPipe(),
+                          InkWell(
+                            onTap: () => context.push('/orders'),
+                            borderRadius: BorderRadius.circular(6),
+                            child: _summaryMetric(
+                              icon: Icons.schedule_rounded,
+                              iconColor: ObsidianColors.stickyYellow,
+                              value: '${procurement.totalIncomingUnits}',
+                              label: 'incoming',
+                              valueColor: ObsidianColors.stickyYellow,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
 
-                  // Search field with scanner shortcut
-                  TextField(
-                    controller: _searchController,
-                    focusNode: _searchFocusNode,
-                    onChanged: (_) => setState(() {}),
-                    onSubmitted: (val) {
-                      if (searchMatches.length == 1) {
-                        _focusComponent(searchMatches.first, compRects);
-                      } else if (val.trim().isNotEmpty) {
-                        context.push('/search?q=${Uri.encodeComponent(val.trim())}');
-                      }
-                    },
-                    style: ObsidianTypography.sans(
-                      fontSize: 14,
-                      color: ObsidianColors.textPrimary,
-                    ),
-                    decoration: InputDecoration(
-                      fillColor: ObsidianColors.surfaceSecondary.withValues(alpha: 0.92),
-                      hintText: 'Search parts, SKU, bin or project...',
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      prefixIcon: const Icon(
-                        Icons.search_rounded,
-                        size: 21,
-                        color: ObsidianColors.textMuted,
-                      ),
-                      suffixIcon: query.isNotEmpty
-                          ? IconButton(
-                              tooltip: 'Clear search',
-                              icon: const Icon(
-                                Icons.close_rounded,
-                                size: 19,
-                                color: ObsidianColors.textSecondary,
-                              ),
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _highlightedComponentId = null);
-                              },
-                            )
-                          : IconButton(
-                              tooltip: 'Scan Barcode / QR',
-                              icon: const Icon(
-                                Icons.center_focus_weak_rounded,
-                                size: 21,
-                                color: ObsidianColors.textSecondary,
-                              ),
-                              onPressed: () => context.go('/scan'),
+                  // Compact R03.5 Search + Filter + Minimap + Inventory List row
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 40,
+                          child: TextField(
+                            controller: _searchController,
+                            focusNode: _searchFocusNode,
+                            onChanged: (_) => setState(() {}),
+                            style: ObsidianTypography.sans(
+                              fontSize: 13.5,
+                              color: ObsidianColors.textPrimary,
                             ),
-                    ),
+                            decoration: InputDecoration(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 0,
+                              ),
+                              hintText: 'Search components...',
+                              prefixIcon: const Icon(
+                                Icons.search_rounded,
+                                size: 18,
+                                color: ObsidianColors.textMuted,
+                              ),
+                              suffixIcon: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (_searchController.text.isNotEmpty)
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 28,
+                                        minHeight: 28,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.close_rounded,
+                                        size: 16,
+                                      ),
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        setState(() {});
+                                      },
+                                    ),
+                                  IconButton(
+                                    tooltip: 'Filter components',
+                                    visualDensity: VisualDensity.compact,
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(
+                                      minWidth: 34,
+                                      minHeight: 34,
+                                    ),
+                                    onPressed: () => _openFilters(components),
+                                    icon: Stack(
+                                      clipBehavior: Clip.none,
+                                      children: [
+                                        Icon(
+                                          Icons.filter_list_rounded,
+                                          size: 19,
+                                          color: _filter.activeCount > 0
+                                              ? ObsidianColors.sage
+                                              : ObsidianColors.textSecondary,
+                                        ),
+                                        if (_filter.activeCount > 0)
+                                          Positioned(
+                                            right: -5,
+                                            top: -4,
+                                            child: Container(
+                                              padding: const EdgeInsets.all(2.5),
+                                              decoration: const BoxDecoration(
+                                                color: ObsidianColors.sage,
+                                                shape: BoxShape.circle,
+                                              ),
+                                              child: Text(
+                                                '${_filter.activeCount}',
+                                                style: ObsidianTypography.mono(
+                                                  fontSize: 8,
+                                                  fontWeight: FontWeight.w700,
+                                                  color:
+                                                      ObsidianColors.textInverse,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      _compactIconBtn(
+                        icon: settings.showMinimap
+                            ? Icons.map_rounded
+                            : Icons.map_outlined,
+                        tooltip: settings.showMinimap
+                            ? 'Hide minimap'
+                            : 'Show minimap',
+                        isActive: settings.showMinimap,
+                        onTap: () =>
+                            settings.setShowMinimap(!settings.showMinimap),
+                      ),
+                      const SizedBox(width: 6),
+                      _compactIconBtn(
+                        icon: Icons.format_list_bulleted_rounded,
+                        tooltip: 'Open Inventory List',
+                        onTap: () => context.push('/vault/inventory'),
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
 
-            // Infinite Spatial Workbench Canvas Viewport
+            // Interactive spatial canvas viewport
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  _viewportSize = constraints.biggest;
-                  _setInitialFit(worldSize, rackRects);
+                  _viewportSize =
+                      Size(constraints.maxWidth, constraints.maxHeight);
+                  if (!_initialFitDone && constraints.maxWidth > 0) {
+                    _setInitialFit(layout);
+                  }
 
                   return Stack(
-                    fit: StackFit.expand,
+                    clipBehavior: Clip.hardEdge,
                     children: [
-                      // Warm dark dot-grid background locked in screen space with world parallax offset
-                      RepaintBoundary(
+                      // Subtle fixed dot grid backdrop
+                      Positioned.fill(
                         child: IgnorePointer(
                           child: CustomPaint(
                             painter: DotGridPainter(
-                              spacing: (24 * _currentScale).clamp(14.0, 38.0),
-                              dotRadius: 1.0,
+                              spacing: ObsidianTokens.dotGridSpacing *
+                                  _currentScale.clamp(0.65, 1.35),
                               offset: Offset(
-                                _txController.value.storage[12],
-                                _txController.value.storage[13],
+                                _txController.value.storage[12] %
+                                    ObsidianTokens.dotGridSpacing,
+                                _txController.value.storage[13] %
+                                    ObsidianTokens.dotGridSpacing,
                               ),
-                              color: ObsidianColors.dotGrid.withValues(alpha: 0.34),
+                              color:
+                                  ObsidianColors.dotGrid.withValues(alpha: 0.34),
                             ),
                           ),
                         ),
                       ),
 
-                      // Main pannable & zoomable world-coordinate canvas
-                      GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onTap: () {
-                          if (_selectedComponentId != null ||
-                              _selectedProjectId != null) {
-                            setState(() {
-                              _selectedComponentId = null;
-                              _selectedProjectId = null;
-                            });
-                          }
-                        },
-                        child: InteractiveViewer(
-                          transformationController: _txController,
-                          constrained: false,
-                          boundaryMargin: const EdgeInsets.all(240),
-                          minScale: 0.35,
-                          maxScale: 2.2,
-                          panEnabled: !_isArrangeMode,
-                          scaleEnabled: true,
-                          child: SizedBox(
-                            width: worldSize.width,
-                            height: worldSize.height,
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                // Layer 1: Subtle world-space maker doodles
-                                const Positioned(
-                                  left: 292,
-                                  top: 24,
-                                  child: SmilingChipDoodle(size: 62, rotation: 0.25),
+                      InteractiveViewer(
+                        transformationController: _txController,
+                        constrained: false,
+                        boundaryMargin: const EdgeInsets.all(360),
+                        minScale: 0.30,
+                        maxScale: 2.2,
+                        panEnabled: !_isArrangeMode,
+                        scaleEnabled: true,
+                        child: SizedBox(
+                          width: worldSize.width,
+                          height: worldSize.height,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              // Layer 0: Background tap-to-deselect
+                              Positioned.fill(
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.translucent,
+                                  onTap: () {
+                                    if (_selectedComponentId != null ||
+                                        _selectedProjectId != null) {
+                                      setState(() {
+                                        _selectedComponentId = null;
+                                        _selectedProjectId = null;
+                                      });
+                                    }
+                                  },
                                 ),
-                                Positioned(
-                                  left: 16,
-                                  top: worldSize.height - 160,
-                                  child: const CoffeeRingMark(size: 86, opacity: 0.45),
-                                ),
-                                Positioned(
-                                  left: 112,
-                                  top: worldSize.height - 122,
-                                  child: const MakerEasterEggText(
-                                    text: '0 magic smoke ♡',
-                                    rotation: -0.06,
-                                    fontSize: 20,
-                                  ),
-                                ),
+                              ),
 
-                                // Layer 2: Rack surface regions + component nodes
-                                for (final rack in racks)
-                                  Positioned(
-                                    left: rack.x,
-                                    top: rack.y,
+                              // Layer 1: Subtle world-space maker doodles
+                              Positioned(
+                                left: 292 - layout.worldOrigin.dx,
+                                top: 18 - layout.worldOrigin.dy,
+                                child: const SmilingChipDoodle(
+                                  size: 58,
+                                  rotation: 0.25,
+                                ),
+                              ),
+                              Positioned(
+                                left: 16 - layout.worldOrigin.dx,
+                                top: worldSize.height - 160,
+                                child: const CoffeeRingMark(
+                                  size: 86,
+                                  opacity: 0.45,
+                                ),
+                              ),
+                              Positioned(
+                                left: 112 - layout.worldOrigin.dx,
+                                top: worldSize.height - 122,
+                                child: const MakerEasterEggText(
+                                  text: '0 magic smoke ♡',
+                                  rotation: -0.06,
+                                  fontSize: 20,
+                                ),
+                              ),
+
+                              // Layer 2: Racks resolving LIVE HardwareComponent objects from InventoryProvider
+                              for (final rack in layout.racks)
+                                Builder(builder: (_) {
+                                  final liveMembers = (layout
+                                              .componentIdsByRack[rack.rackId] ??
+                                          const <String>[])
+                                      .map(inventory.getComponentById)
+                                      .whereType<HardwareComponent>()
+                                      .toList();
+                                  final localPos =
+                                      layout.toLocalOffset(rack.position);
+                                  final regionWidget = Opacity(
+                                    opacity: _filter.isEmpty ||
+                                            liveMembers.any((c) =>
+                                                filteredIds.contains(c.id))
+                                        ? 1.0
+                                        : 0.32,
+                                    child: VaultRackRegion(
+                                      rack: rack,
+                                      components: liveMembers,
+                                      lod: _lod,
+                                      isArrangeMode: _isArrangeMode,
+                                      highlightedComponentId:
+                                          _highlightedComponentId,
+                                      selectedComponentId: _selectedComponentId,
+                                      onComponentTap: (c) =>
+                                          context.push('/component/${c.id}'),
+                                      onComponentLongPress: (c) =>
+                                          _showComponentActionsSheet(
+                                        context,
+                                        c,
+                                        compRects[c.id],
+                                      ),
+                                    ),
+                                  );
+                                  return Positioned(
+                                    key: ValueKey('vault-rack-${rack.rackId}'),
+                                    left: localPos.dx,
+                                    top: localPos.dy,
                                     child: _isArrangeMode
                                         ? GestureDetector(
                                             onPanUpdate: (d) {
@@ -750,8 +1312,8 @@ class _VaultScreenState extends State<VaultScreen>
                                               });
                                             },
                                             onPanEnd: (_) async {
-                                              final delta =
-                                                  _rackDragDeltas.remove(rack.rackId);
+                                              final delta = _rackDragDeltas
+                                                  .remove(rack.rackId);
                                               if (delta != null) {
                                                 await workbench.moveRack(
                                                   rack.rackId,
@@ -760,78 +1322,68 @@ class _VaultScreenState extends State<VaultScreen>
                                                 );
                                               }
                                             },
-                                            child: VaultRackRegion(
-                                              rack: rack,
-                                              components:
-                                                  byRack[rack.rackId] ?? const [],
-                                              lod: _lod,
-                                              isArrangeMode: true,
-                                              highlightedComponentId:
-                                                  _highlightedComponentId,
-                                              selectedComponentId:
-                                                  _selectedComponentId,
-                                              onComponentTap: (c) =>
-                                                  context.push('/component/${c.id}'),
-                                              onComponentLongPress: (c) =>
-                                                  _showComponentActionsSheet(
-                                                context,
-                                                c,
-                                                compRects[c.id],
-                                              ),
-                                            ),
+                                            child: regionWidget,
                                           )
-                                        : VaultRackRegion(
-                                            rack: rack,
-                                            components:
-                                                byRack[rack.rackId] ?? const [],
-                                            lod: _lod,
-                                            isArrangeMode: false,
-                                            highlightedComponentId:
-                                                _highlightedComponentId,
-                                            selectedComponentId:
-                                                _selectedComponentId,
-                                            onComponentTap: (c) =>
-                                                context.push('/component/${c.id}'),
-                                            onComponentLongPress: (c) =>
-                                                _showComponentActionsSheet(
-                                              context,
-                                              c,
-                                              compRects[c.id],
-                                            ),
-                                          ),
-                                  ),
+                                        : regionWidget,
+                                  );
+                                }),
 
-                                // Layer 3: Live Bézier allocation splines & annotation attachment curves
-                                Positioned.fill(
-                                  child: IgnorePointer(
-                                    child: RepaintBoundary(
-                                      child: CustomPaint(
-                                        painter: WorkbenchConnectionPainter(
-                                          edges: edges,
-                                          annotations: liveAnnotations,
-                                          componentRects: compRects,
-                                          rackRects: rackRects,
-                                          projectRects: projectRects,
-                                          showProjectConnections:
-                                              settings.showConnections,
-                                          selectedComponentId:
-                                              _selectedComponentId,
-                                          selectedProjectId: _selectedProjectId,
-                                          zoomScale: _currentScale,
-                                        ),
+                              // Layer 3: Obstacle-aware Bézier splines
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: RepaintBoundary(
+                                    child: CustomPaint(
+                                      painter: WorkbenchConnectionPainter(
+                                        edges: layout.edges,
+                                        annotations: layout.annotations,
+                                        procurementStickies:
+                                            layout.procurementStickies,
+                                        componentRects: compRects,
+                                        rackRects: layout.rackRects,
+                                        projectRects: projectRects,
+                                        showProjectConnections:
+                                            settings.showConnections,
+                                        selectedComponentId:
+                                            _selectedComponentId,
+                                        selectedProjectId: _selectedProjectId,
+                                        zoomScale: _currentScale,
+                                        worldOrigin: layout.worldOrigin,
                                       ),
                                     ),
                                   ),
                                 ),
+                              ),
 
-                                // Layer 4: Project allocation nodes
-                                for (final p in visibleProjects)
-                                  if (projectRects.containsKey(p.id))
-                                    Positioned(
-                                      left: projectRects[p.id]!.left,
-                                      top: projectRects[p.id]!.top,
+                              // Layer 4: Live Project nodes (draggable freely in EVERY direction incl. negative X/Y)
+                              for (final p in projects)
+                                if (projectRects.containsKey(p.id))
+                                  Builder(builder: (_) {
+                                    final localRect =
+                                        layout.toLocalRect(projectRects[p.id]!);
+                                    final isPinned =
+                                        layout.pinnedProjectIds.contains(p.id);
+                                    final nodeWidget = VaultProjectNode(
+                                      project: p,
+                                      isSelected: p.id == _selectedProjectId,
+                                      isArrangeMode: _isArrangeMode,
+                                      isPinned: isPinned,
+                                      onTap: () => _openProjectProfile(p.id),
+                                      onLongPress: () =>
+                                          _showProjectActionsSheet(
+                                        context,
+                                        p,
+                                        isPinned,
+                                      ),
+                                    );
+                                    return Positioned(
+                                      key: ValueKey('vault-project-${p.id}'),
+                                      left: localRect.left,
+                                      top: localRect.top,
                                       child: _isArrangeMode
                                           ? GestureDetector(
+                                              behavior: HitTestBehavior.opaque,
+                                              onTap: () =>
+                                                  _openProjectProfile(p.id),
                                               onPanUpdate: (d) {
                                                 final prev =
                                                     _projDragDeltas[p.id] ??
@@ -842,8 +1394,8 @@ class _VaultScreenState extends State<VaultScreen>
                                                 });
                                               },
                                               onPanEnd: (_) async {
-                                                final delta =
-                                                    _projDragDeltas.remove(p.id);
+                                                final delta = _projDragDeltas
+                                                    .remove(p.id);
                                                 if (delta != null) {
                                                   final r = projectRects[p.id]!;
                                                   await workbench
@@ -851,36 +1403,46 @@ class _VaultScreenState extends State<VaultScreen>
                                                     p.id,
                                                     r.left,
                                                     r.top,
+                                                    pin: true,
                                                   );
                                                 }
                                               },
-                                              child: VaultProjectNode(
-                                                project: p,
-                                                isSelected:
-                                                    p.id == _selectedProjectId,
-                                                isArrangeMode: true,
-                                                onTap: () => context
-                                                    .push('/project/${p.id}'),
-                                              ),
+                                              child: nodeWidget,
                                             )
-                                          : VaultProjectNode(
-                                              project: p,
-                                              isSelected:
-                                                  p.id == _selectedProjectId,
-                                              onTap: () => context
-                                                  .push('/project/${p.id}'),
-                                              onLongPress: () => setState(() {
-                                                _selectedProjectId = p.id;
-                                                _selectedComponentId = null;
-                                              }),
-                                            ),
-                                    ),
+                                          : nodeWidget,
+                                    );
+                                  }),
 
-                                // Layer 5: Persistent workbench annotations
-                                for (final note in liveAnnotations)
-                                  Positioned(
-                                    left: note.x,
-                                    top: note.y,
+                              // Layer 5: Auto-generated Procurement Sticky Notes
+                              for (final sticky in layout.procurementStickies)
+                                Positioned(
+                                  key: ValueKey(
+                                      'procurement-sticky-${sticky.componentId}'),
+                                  left: layout.toLocalOffset(sticky.rect.topLeft).dx,
+                                  top: layout.toLocalOffset(sticky.rect.topLeft).dy,
+                                  child: _ProcurementStickyNote(
+                                    spec: sticky,
+                                    onTap: () {
+                                      if (sticky.orderIds.length == 1) {
+                                        context.push(
+                                            '/orders/${sticky.orderIds.first}');
+                                      } else {
+                                        context.push(
+                                            '/orders?componentId=${sticky.componentId}');
+                                      }
+                                    },
+                                  ),
+                                ),
+
+                              // Layer 6: Persistent user annotations
+                              for (final note in layout.annotations)
+                                Builder(builder: (_) {
+                                  final localPos =
+                                      layout.toLocalOffset(note.position);
+                                  return Positioned(
+                                    key: ValueKey('vault-note-${note.id}'),
+                                    left: localPos.dx,
+                                    top: localPos.dy,
                                     child: _isArrangeMode
                                         ? GestureDetector(
                                             onPanUpdate: (d) {
@@ -922,21 +1484,21 @@ class _VaultScreenState extends State<VaultScreen>
                                               existing: note,
                                             ),
                                           ),
-                                  ),
-                              ],
-                            ),
+                                  );
+                                }),
+                            ],
                           ),
                         ),
                       ),
 
-                      // Arrange Mode indicator banner
+                      // Arrange Mode pill bar
                       if (_isArrangeMode)
                         Positioned(
                           top: 10,
                           left: 16,
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
+                              horizontal: 10,
                               vertical: 6,
                             ),
                             decoration: BoxDecoration(
@@ -957,14 +1519,31 @@ class _VaultScreenState extends State<VaultScreen>
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
-                                  'Arrange Mode',
+                                  'Arrange',
                                   style: ObsidianTypography.sans(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w600,
                                     color: ObsidianColors.sand,
                                   ),
                                 ),
-                                const SizedBox(width: 8),
+                                const SizedBox(width: 10),
+                                GestureDetector(
+                                  onTap: () => _triggerAutoArrange(
+                                    context,
+                                    workbench,
+                                    components,
+                                    projects,
+                                  ),
+                                  child: Text(
+                                    'Auto',
+                                    style: ObsidianTypography.sans(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: ObsidianColors.sage,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
                                 GestureDetector(
                                   onTap: () => AnnotationEditorSheet.show(
                                     context,
@@ -986,41 +1565,51 @@ class _VaultScreenState extends State<VaultScreen>
                           ),
                         ),
 
-                      // Screen-space Minimap (top-right)
-                      Positioned(
-                        top: 8,
-                        right: 16,
-                        child: WorkbenchMinimap(
-                          worldSize: worldSize,
-                          viewportInWorld: _viewportInWorld(),
-                          rackRects: rackRects,
-                          projectRects: projectRects,
-                          onPanToWorldCenter: (pt) => _panToWorldCenter(pt),
-                          onFitToView: () =>
-                              _fitToView(worldSize, rackRects, projectRects),
+                      // Toggleable Minimap overlay (removed completely when hidden!)
+                      if (settings.showMinimap)
+                        Positioned(
+                          key: const ValueKey('vault-minimap'),
+                          top: 8,
+                          right: 16,
+                          child: WorkbenchMinimap(
+                            worldOrigin: layout.worldOrigin,
+                            worldSize: worldSize,
+                            viewportInWorld: _viewportInWorld(),
+                            rackRects: layout.rackRects,
+                            projectRects: projectRects,
+                            onPanToWorldCenter: (pt) => _panToWorldCenter(pt),
+                            onFitToView: () => _fitToView(
+                              layout,
+                              focusFiltered: filteredComponents,
+                            ),
+                          ),
                         ),
-                      ),
 
-                      // Screen-space Vertical Canvas Toolbar (lower-right above nav dock)
+                      // Collapsible Canvas Toolbar + Independent Focus Button
                       Positioned(
                         right: 14,
                         bottom: ObsidianTokens.dockClearance,
                         child: CanvasToolbar(
+                          isExpanded: _isToolbarExpanded,
                           isArrangeMode: _isArrangeMode,
                           showConnections: settings.showConnections,
+                          onToggleExpanded: () => setState(
+                            () => _isToolbarExpanded = !_isToolbarExpanded,
+                          ),
                           onToggleArrangeMode: () => setState(
                             () => _isArrangeMode = !_isArrangeMode,
                           ),
                           onZoomIn: () => _zoomBy(1.22),
                           onZoomOut: () => _zoomBy(1 / 1.22),
-                          onFitToView: () =>
-                              _fitToView(worldSize, rackRects, projectRects),
+                          onFitToView: () => _fitToView(
+                            layout,
+                            focusFiltered: filteredComponents,
+                          ),
                           onToggleConnections: () => settings
                               .setShowConnections(!settings.showConnections),
                         ),
                       ),
 
-                      // Empty-vault helpful state
                       if (components.isEmpty)
                         Center(
                           child: Container(
@@ -1049,15 +1638,6 @@ class _VaultScreenState extends State<VaultScreen>
                                   ),
                                 ),
                                 const SizedBox(height: 6),
-                                Text(
-                                  'Add your first component to begin organizing racks and allocations.',
-                                  textAlign: TextAlign.center,
-                                  style: ObsidianTypography.sans(
-                                    fontSize: 13,
-                                    color: ObsidianColors.textSecondary,
-                                  ),
-                                ),
-                                const SizedBox(height: 16),
                                 ElevatedButton.icon(
                                   onPressed: () =>
                                       context.push('/component/new'),
@@ -1069,7 +1649,6 @@ class _VaultScreenState extends State<VaultScreen>
                           ),
                         ),
 
-                      // Live search overlay dropdown
                       if (query.isNotEmpty)
                         Positioned(
                           top: 4,
@@ -1084,18 +1663,17 @@ class _VaultScreenState extends State<VaultScreen>
                               border: Border.all(color: ObsidianColors.outline),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.48),
-                                  blurRadius: 18,
+                                  color: Colors.black.withValues(alpha: 0.45),
+                                  blurRadius: 16,
                                   offset: const Offset(0, 8),
                                 ),
                               ],
                             ),
                             child: searchMatches.isEmpty
                                 ? Padding(
-                                    padding: const EdgeInsets.all(20),
+                                    padding: const EdgeInsets.all(16),
                                     child: Text(
-                                      'No matching components for "$query"',
-                                      textAlign: TextAlign.center,
+                                      'No matching components found.',
                                       style: ObsidianTypography.sans(
                                         fontSize: 13,
                                         color: ObsidianColors.textSecondary,
@@ -1104,51 +1682,32 @@ class _VaultScreenState extends State<VaultScreen>
                                   )
                                 : ListView.separated(
                                     shrinkWrap: true,
-                                    padding: const EdgeInsets.all(8),
-                                    itemCount: searchMatches.length + 1,
+                                    itemCount: searchMatches.length,
                                     separatorBuilder: (_, _) => const Divider(
                                       height: 1,
                                       color: ObsidianColors.outlineSubtle,
                                     ),
-                                    itemBuilder: (ctx, i) {
-                                      if (i == searchMatches.length) {
-                                        return TextButton.icon(
-                                          onPressed: () => context.push(
-                                            '/search?q=${Uri.encodeComponent(query)}',
-                                          ),
-                                          icon: const Icon(
-                                            Icons.list_rounded,
-                                            size: 16,
-                                          ),
-                                          label: Text(
-                                            'Open full list (${searchMatches.length})',
-                                          ),
-                                        );
-                                      }
-                                      final comp = searchMatches[i];
+                                    itemBuilder: (_, idx) {
+                                      final comp = searchMatches[idx];
                                       return ListTile(
                                         dense: true,
-                                        contentPadding:
-                                            const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 2,
-                                        ),
                                         leading: HardwareIllustration(
                                           component: comp,
                                           size: 38,
                                         ),
                                         title: Text(
                                           comp.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                           style: ObsidianTypography.sans(
                                             fontSize: 13.5,
                                             fontWeight: FontWeight.w600,
-                                            color: ObsidianColors.textPrimary,
                                           ),
                                         ),
                                         subtitle: Text(
-                                          '${comp.sku} · ${AppTypography.formatLocation(comp.physicalLocation)}',
+                                          '${comp.sku} · ${comp.availableQuantity}/${comp.totalQuantity} avail',
                                           style: ObsidianTypography.mono(
-                                            fontSize: 11,
+                                            fontSize: 10.5,
                                           ),
                                         ),
                                         trailing: const Icon(
@@ -1184,21 +1743,21 @@ class _VaultScreenState extends State<VaultScreen>
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 17, color: iconColor),
-        const SizedBox(width: 6),
+        Icon(icon, size: 14, color: iconColor),
+        const SizedBox(width: 4),
         Text(
           value,
           style: ObsidianTypography.sans(
-            fontSize: 14,
+            fontSize: 12.5,
             fontWeight: FontWeight.w700,
             color: valueColor,
           ).copyWith(fontFeatures: ObsidianTypography.tabularFeatures),
         ),
-        const SizedBox(width: 4),
+        const SizedBox(width: 3),
         Text(
           label,
           style: ObsidianTypography.sans(
-            fontSize: 13,
+            fontSize: 11.5,
             color: ObsidianColors.textSecondary,
           ),
         ),
@@ -1208,8 +1767,102 @@ class _VaultScreenState extends State<VaultScreen>
 
   Widget _summaryPipe() => Container(
         width: 1,
-        height: 14,
-        margin: const EdgeInsets.symmetric(horizontal: 12),
+        height: 11,
+        margin: const EdgeInsets.symmetric(horizontal: 7),
         color: ObsidianColors.outlineStrong.withValues(alpha: 0.7),
       );
+}
+
+/// Auto-derived, read-only sticky note linked directly to pending [PurchaseOrder]s.
+class _ProcurementStickyNote extends StatelessWidget {
+  final ProcurementStickySpec spec;
+  final VoidCallback onTap;
+
+  const _ProcurementStickyNote({
+    required this.spec,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final eta = spec.earliestEta != null
+        ? 'ETA: ${DateFormat('MMM d').format(spec.earliestEta!)}'
+        : null;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Transform.rotate(
+            angle: -0.055,
+            child: Container(
+              width: WorkbenchLayoutEngine.stickyWidth,
+              padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
+              decoration: BoxDecoration(
+                color: ObsidianColors.stickyYellow,
+                borderRadius: BorderRadius.circular(5),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.36),
+                    blurRadius: 8,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    spec.displayText,
+                    textAlign: TextAlign.center,
+                    style: ObsidianTypography.hand(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: ObsidianColors.stickyInk,
+                      height: 0.96,
+                    ),
+                  ),
+                  if (eta != null) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      eta,
+                      style: ObsidianTypography.mono(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w600,
+                        color: ObsidianColors.stickyInk.withValues(alpha: 0.78),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            top: -6,
+            left: 38,
+            child: IgnorePointer(
+              child: Transform.rotate(
+                angle: -0.05,
+                child: Container(
+                  width: 34,
+                  height: 13,
+                  decoration: BoxDecoration(
+                    color: ObsidianColors.tape.withValues(alpha: 0.76),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const Positioned(
+            right: -18,
+            top: -6,
+            child: SparkStrokes(size: 16),
+          ),
+        ],
+      ),
+    );
+  }
 }

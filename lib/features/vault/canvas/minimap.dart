@@ -6,6 +6,7 @@ import '../../../core/theme/obsidian_colors.dart';
 /// Tap or drag inside the minimap to pan the main canvas viewport; tap the
 /// expand icon to fit the whole workspace to view.
 class WorkbenchMinimap extends StatelessWidget {
+  final Offset worldOrigin;
   final Size worldSize;
   final Rect viewportInWorld;
   final Map<String, Rect> rackRects;
@@ -18,6 +19,7 @@ class WorkbenchMinimap extends StatelessWidget {
 
   const WorkbenchMinimap({
     super.key,
+    this.worldOrigin = Offset.zero,
     required this.worldSize,
     required this.viewportInWorld,
     required this.rackRects,
@@ -36,9 +38,9 @@ class WorkbenchMinimap extends StatelessWidget {
     final ox = (width - drawW) / 2;
     final oy = (height - drawH) / 2;
 
-    final wx = ((localPos.dx - ox) / scale).clamp(0.0, worldSize.width);
-    final wy = ((localPos.dy - oy) / scale).clamp(0.0, worldSize.height);
-    onPanToWorldCenter(Offset(wx, wy));
+    final lx = ((localPos.dx - ox) / scale).clamp(0.0, worldSize.width);
+    final ly = ((localPos.dy - oy) / scale).clamp(0.0, worldSize.height);
+    onPanToWorldCenter(Offset(lx, ly) + worldOrigin);
   }
 
   @override
@@ -69,6 +71,7 @@ class WorkbenchMinimap extends StatelessWidget {
                 borderRadius: BorderRadius.circular(13),
                 child: CustomPaint(
                   painter: _MinimapPainter(
+                    worldOrigin: worldOrigin,
                     worldSize: worldSize,
                     viewportInWorld: viewportInWorld,
                     rackRects: rackRects,
@@ -109,12 +112,14 @@ class WorkbenchMinimap extends StatelessWidget {
 }
 
 class _MinimapPainter extends CustomPainter {
+  final Offset worldOrigin;
   final Size worldSize;
   final Rect viewportInWorld;
   final Map<String, Rect> rackRects;
   final Map<String, Rect> projectRects;
 
   const _MinimapPainter({
+    this.worldOrigin = Offset.zero,
     required this.worldSize,
     required this.viewportInWorld,
     required this.rackRects,
@@ -130,12 +135,15 @@ class _MinimapPainter extends CustomPainter {
     final ox = (size.width - worldSize.width * scale) / 2;
     final oy = (size.height - worldSize.height * scale) / 2;
 
-    Rect mapRect(Rect r) => Rect.fromLTWH(
-          ox + r.left * scale,
-          oy + r.top * scale,
-          r.width * scale,
-          r.height * scale,
-        );
+    Rect mapRect(Rect r) {
+      final lr = r.shift(-worldOrigin);
+      return Rect.fromLTWH(
+        ox + lr.left * scale,
+        oy + lr.top * scale,
+        lr.width * scale,
+        lr.height * scale,
+      );
+    }
 
     final rackColors = [
       const Color(0xFF475748),

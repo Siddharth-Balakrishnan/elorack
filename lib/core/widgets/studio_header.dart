@@ -44,23 +44,35 @@ class StudioHeader extends StatelessWidget {
             margin: const EdgeInsets.symmetric(horizontal: 10),
             color: ObsidianColors.outlineStrong.withValues(alpha: 0.7),
           ),
-          Text(
-            'Obsidian Studio',
-            style: ObsidianTypography.sans(
-              fontSize: 13,
-              fontWeight: FontWeight.w400,
-              color: ObsidianColors.textSecondary,
-              letterSpacing: -0.1,
+          Expanded(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    'Obsidian Studio',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ObsidianTypography.sans(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w400,
+                      color: ObsidianColors.textSecondary,
+                      letterSpacing: -0.1,
+                    ),
+                  ),
+                ),
+                if (showHatch && !showActions) ...[
+                  const SizedBox(width: 8),
+                  const HeaderHatchStrokes(count: 4, height: 11),
+                ],
+              ],
             ),
           ),
-          if (showHatch && !showActions) ...[
-            const SizedBox(width: 12),
-            const HeaderHatchStrokes(count: 4, height: 11),
-          ] else if (showHatch) ...[
-            const Spacer(),
-            const HeaderHatchStrokes(count: 4, height: 10),
-          ],
-          const Spacer(),
+          if (showHatch && showActions && MediaQuery.sizeOf(context).width >= 400)
+            const Padding(
+              padding: EdgeInsets.only(right: 6),
+              child: HeaderHatchStrokes(count: 4, height: 10),
+            ),
           if (showActions) ...[
             if (onNotificationsTap != null)
               Semantics(

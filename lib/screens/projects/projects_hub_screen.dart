@@ -10,7 +10,6 @@ import '../../core/theme/obsidian_typography.dart';
 import '../../core/widgets/organic_surface.dart';
 import '../../core/widgets/studio_background.dart';
 import '../../core/widgets/studio_doodles.dart';
-import '../../core/widgets/studio_header.dart';
 import '../../models/hardware_component.dart';
 import '../../models/hardware_project.dart';
 import '../../providers/inventory_provider.dart';
@@ -96,47 +95,98 @@ class _ProjectsHubScreenState extends State<ProjectsHubScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            StudioHeader(
-              showHatch: true,
-              hasAlertDot: lowStockCount > 0 && settings.lowStockAlerts,
-              onNotificationsTap: () => LowStockSheet.show(context),
-              onQuickAddTap: () => QuickAddSheet.show(
-                context,
-                onAddComponent: () => context.push('/component/new'),
-                onAddProject: () => context.push('/project/new'),
-              ),
-            ),
-
-            // Title + Subtitle + Summary Row + Search + Filters
+            // Compact R03 Header (NO repeated EloRack | Obsidian Studio strip, NO subtitle)
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 ObsidianTokens.pagePaddingH,
-                4,
+                8,
                 ObsidianTokens.pagePaddingH,
                 10,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Projects',
-                    style: ObsidianTypography.sans(
-                      fontSize: 36,
-                      fontWeight: FontWeight.w700,
-                      color: ObsidianColors.textPrimary,
-                      letterSpacing: -1.0,
-                      height: 1.05,
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Projects',
+                          style: ObsidianTypography.sans(
+                            fontSize: 32,
+                            fontWeight: FontWeight.w700,
+                            color: ObsidianColors.textPrimary,
+                            letterSpacing: -0.9,
+                            height: 1.05,
+                          ),
+                        ),
+                      ),
+                      Semantics(
+                        button: true,
+                        label: 'Low stock alerts',
+                        child: InkWell(
+                          onTap: () => LowStockSheet.show(context),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: ObsidianColors.surfaceSecondary,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: ObsidianColors.outline),
+                            ),
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                const Icon(
+                                  Icons.notifications_none_rounded,
+                                  size: 20,
+                                  color: ObsidianColors.textPrimary,
+                                ),
+                                if (lowStockCount > 0 && settings.lowStockAlerts)
+                                  Positioned(
+                                    right: 7,
+                                    top: 7,
+                                    child: Container(
+                                      width: 7,
+                                      height: 7,
+                                      decoration: const BoxDecoration(
+                                        color: ObsidianColors.coral,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Material(
+                        color: ObsidianColors.sand,
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => QuickAddSheet.show(
+                            context,
+                            onAddComponent: () => context.push('/component/new'),
+                            onAddProject: () => context.push('/project/new'),
+                            onNewOrder: () => context.push('/orders/new'),
+                          ),
+                          child: const SizedBox(
+                            width: 38,
+                            height: 38,
+                            child: Icon(
+                              Icons.add_rounded,
+                              size: 22,
+                              color: ObsidianColors.textInverse,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    'Track builds, allocations and progress',
-                    style: ObsidianTypography.sans(
-                      fontSize: 14.5,
-                      color: ObsidianColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
 
                   // Summary row
                   SingleChildScrollView(
@@ -482,7 +532,7 @@ class _ProjectsHubScreenState extends State<ProjectsHubScreen> {
       onTap: () => context.push('/project/${proj.id}'),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final isCompact = constraints.maxWidth < 330;
+          final isCompact = constraints.maxWidth < 340;
           return Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -490,7 +540,7 @@ class _ProjectsHubScreenState extends State<ProjectsHubScreen> {
               Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  SizedBox(width: 64, height: 64, child: Center(child: thumb)),
+                  SizedBox(width: 62, height: 62, child: Center(child: thumb)),
                   if (index % 2 == 0)
                     const Positioned(
                       left: -2,
@@ -501,7 +551,7 @@ class _ProjectsHubScreenState extends State<ProjectsHubScreen> {
               ),
               const SizedBox(width: 8),
 
-              // Main content
+              // Main content (ALL status, priority, date, part/unit & progress always visible!)
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -603,7 +653,55 @@ class _ProjectsHubScreenState extends State<ProjectsHubScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    if (isCompact) ...[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          _statusPill(proj.status),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.calendar_today_outlined,
+                                size: 11,
+                                color: ObsidianColors.textMuted,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                dateStr,
+                                style: ObsidianTypography.sans(
+                                  fontSize: 10.5,
+                                  color: ObsidianColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.flag_rounded,
+                                size: 12,
+                                color: proj.priority.color,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                proj.priority.label,
+                                style: ObsidianTypography.sans(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: proj.priority.color,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 7),
 
                     // Parts + Units + Right metadata column
                     Row(
@@ -627,7 +725,7 @@ class _ProjectsHubScreenState extends State<ProjectsHubScreen> {
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 8),
+                              const SizedBox(height: 7),
                               Row(
                                 children: [
                                   Expanded(
@@ -660,9 +758,9 @@ class _ProjectsHubScreenState extends State<ProjectsHubScreen> {
                           ),
                         ),
                         if (!isCompact) ...[
-                          const SizedBox(width: 12),
+                          const SizedBox(width: 10),
                           Padding(
-                            padding: const EdgeInsets.only(right: 8),
+                            padding: const EdgeInsets.only(right: 6),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [

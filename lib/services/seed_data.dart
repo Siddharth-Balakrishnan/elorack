@@ -514,12 +514,13 @@ class SeedData {
   /// Default world positions for demo project nodes on the Vault workbench canvas.
   static List<ProjectNodeLayout> get defaultProjectNodes => const [
         ProjectNodeLayout(projectId: gardenProjectId, x: 56, y: 424),
-        ProjectNodeLayout(projectId: droneProjectId, x: 676, y: 264),
-        ProjectNodeLayout(projectId: retroProjectId, x: 676, y: 112),
-        ProjectNodeLayout(projectId: gatewayProjectId, x: 368, y: 928),
+        ProjectNodeLayout(projectId: droneProjectId, x: 652, y: 264),
+        // Retro Handheld uses ONLY Rack A (Microcontrollers) parts -> place beside Rack A
+        ProjectNodeLayout(projectId: retroProjectId, x: -224, y: 196),
+        ProjectNodeLayout(projectId: gatewayProjectId, x: 356, y: 928),
       ];
 
-  /// Clearly demo-scoped workbench annotations mirroring the approved Vault reference.
+  /// Clearly demo-scoped workbench annotations (NOT tied to fabricated orders).
   static List<WorkbenchAnnotation> get defaultAnnotations => const [
         WorkbenchAnnotation(
           id: 'note-esp32-voltage',
@@ -540,16 +541,6 @@ class SeedData {
           rotation: 0.0,
           attachedType: AnnotationAttachmentType.component,
           attachedId: hcsr04Id,
-        ),
-        WorkbenchAnnotation(
-          id: 'note-w5500-order',
-          type: AnnotationType.stickyNote,
-          text: 'Ordered\n5 more!',
-          x: 214,
-          y: 816,
-          rotation: -0.06,
-          attachedType: AnnotationAttachmentType.component,
-          attachedId: w5500Id,
         ),
       ];
 

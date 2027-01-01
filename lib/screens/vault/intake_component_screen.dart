@@ -5,10 +5,15 @@ import 'package:uuid/uuid.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../models/hardware_component.dart';
+import '../../providers/catalogue_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/inventory_provider.dart';
+import '../../services/spec_dictionary_service.dart';
+import '../../widgets/catalogue_picker_sheet.dart';
 import '../../widgets/glass_background.dart';
 import '../../widgets/glass_card.dart';
+import '../../widgets/spec_picker_sheet.dart';
+import '../../widgets/spec_value_editor.dart';
 
 class IntakeComponentScreen extends StatefulWidget {
   final String? editComponentId;
@@ -44,6 +49,9 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
   final List<MapEntry<TextEditingController, TextEditingController>> _specControllers = [];
 
   bool _isSaving = false;
+  String? _selectedAssetId;
+  bool _saveAsCustomCatalogueEntry = false;
+  bool _suppressInlineSuggestions = false;
 
   @override
   void initState() {
@@ -100,10 +108,119 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
     }
   }
 
+  Future<void> _openCataloguePicker() async {
+    final result = await CataloguePickerSheet.show(
+      context,
+      initialQuery: _nameController.text.trim(),
+      title: 'Search Hardware Catalogue',
+    );
+    if (result == null || !mounted) return;
+
+    if (result.entry != null) {
+      final entry = result.entry!;
+      final inventory = context.read<InventoryProvider>();
+      final existing = inventory.components
+          .where((c) => c.name.toLowerCase() == entry.name.toLowerCase())
+          .toList();
+
+      if (existing.isNotEmpty) {
+        final action = await showDialog<String>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Already in Vault'),
+            content: Text(
+              '"${existing.first.name}" already exists at ${existing.first.physicalLocation} (${existing.first.availableQuantity}/${existing.first.totalQuantity} avail). What would you like to do?',
+            ),
+            actions: [
+              OutlinedButton(
+                onPressed: () => Navigator.pop(ctx, 'restock'),
+                child: const Text('Open Existing'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, 'new_bin'),
+                child: const Text('Add in Another Bin'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted) return;
+        if (action == 'restock') {
+          context.pushReplacement('/component/${existing.first.id}');
+          return;
+        }
+        if (action == null) return;
+      }
+
+      setState(() {
+        _nameController.text = entry.name;
+        _subtitleController.text = entry.description ?? '';
+        _selectedCategory = entry.resolvedCategory;
+        _selectedAssetId = entry.hardwareAssetId;
+        _saveAsCustomCatalogueEntry = false;
+        if (entry.datasheetUrl != null) {
+          _datasheetController.text = entry.datasheetUrl!;
+        }
+        if (entry.pinoutUrl != null) {
+          _pinoutController.text = entry.pinoutUrl!;
+        }
+        if (entry.suggestedTags.isNotEmpty) {
+          _tagsController.text = entry.suggestedTags.join(', ');
+        }
+        for (final pair in _specControllers) {
+          pair.key.dispose();
+          pair.value.dispose();
+        }
+        _specControllers.clear();
+        for (final sp in entry.specifications.entries) {
+          if (sp.value.trim().isNotEmpty) {
+            _specControllers.add(
+              MapEntry(
+                TextEditingController(text: sp.key),
+                TextEditingController(text: sp.value),
+              ),
+            );
+          }
+        }
+        if (entry.package != null && entry.package!.trim().isNotEmpty) {
+          _specControllers.add(
+            MapEntry(
+              TextEditingController(text: 'Package'),
+              TextEditingController(text: entry.package!),
+            ),
+          );
+        }
+        if (entry.footprint != null && entry.footprint!.trim().isNotEmpty) {
+          _specControllers.add(
+            MapEntry(
+              TextEditingController(text: 'Footprint'),
+              TextEditingController(text: entry.footprint!),
+            ),
+          );
+        }
+        _generateSku();
+      });
+    } else if (result.customName != null && result.customName!.isNotEmpty) {
+      setState(() {
+        _nameController.text = result.customName!;
+        _saveAsCustomCatalogueEntry = true;
+      });
+    }
+  }
+
   void _generateSku() {
+    final existingSkus = context
+        .read<InventoryProvider>()
+        .components
+        .map((c) => c.sku.toUpperCase())
+        .toSet();
     final prefix = _selectedCategory.name.substring(0, 3).toUpperCase();
-    final randomSuffix = (100 + (DateTime.now().millisecondsSinceEpoch % 900)).toString();
-    _skuController.text = '$prefix-$randomSuffix';
+    var suffix = 100 + (DateTime.now().millisecondsSinceEpoch % 900);
+    var candidate = '$prefix-$suffix';
+    while (existingSkus.contains(candidate.toUpperCase())) {
+      suffix++;
+      candidate = '$prefix-$suffix';
+    }
+    _skuController.text = candidate;
   }
 
   Future<void> _showQuantityInputDialog() async {
@@ -156,17 +273,6 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
     if (result != null && mounted) {
       setState(() => _totalQuantity = result);
     }
-  }
-
-  void _addSpecRow([String key = '', String value = '']) {
-    setState(() {
-      _specControllers.add(
-        MapEntry(
-          TextEditingController(text: key),
-          TextEditingController(text: value),
-        ),
-      );
-    });
   }
 
   void _removeSpecRow(int index) {
@@ -257,6 +363,7 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
           inUseQuantity: 0,
           lowStockThreshold: lowThreshold,
           physicalLocation: _locationController.text.trim(),
+          assetId: _selectedAssetId,
           isProcurementTracked: _isProcurementTracked,
           vendor: _isProcurementTracked ? _vendorController.text.trim() : null,
           unitPrice: _isProcurementTracked ? unitPrice : null,
@@ -272,6 +379,14 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
           updatedAt: DateTime.now(),
         );
         await inventory.addComponent(newComp);
+        if (_saveAsCustomCatalogueEntry && mounted) {
+          await context.read<CatalogueProvider>().addCustomEntry(
+                name: newComp.name,
+                category: newComp.category.name,
+                description: newComp.subtitle,
+                tags: newComp.tags,
+              );
+        }
       }
 
       if (mounted) {
@@ -321,6 +436,51 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
             children: [
+              if (!isEdit) ...[
+                GlassCard(
+                  borderRadius: 16,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  onTap: _openCataloguePicker,
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.search_rounded,
+                        color: AppColors.primary,
+                        size: 21,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Search Offline Catalogue',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              '${context.watch<CatalogueProvider>().totalCount} verified parts · fuzzy match & custom add',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.textTertiary,
+                        size: 20,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               // Essentials Card
               GlassCard(
                 borderRadius: 16,
@@ -339,6 +499,9 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                     const SizedBox(height: 14),
                     TextFormField(
                       controller: _nameController,
+                      onChanged: (_) => setState(() {
+                        _suppressInlineSuggestions = false;
+                      }),
                       decoration: const InputDecoration(
                         labelText: 'Component Name *',
                         hintText: 'e.g. ESP32-WROOM-32D',
@@ -346,6 +509,154 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                       validator: (val) =>
                           val == null || val.trim().isEmpty ? 'Required' : null,
                     ),
+                    if (!isEdit &&
+                        !_suppressInlineSuggestions &&
+                        _nameController.text.trim().length >= 2)
+                      Builder(builder: (ctx) {
+                        final q = _nameController.text.trim();
+                        final hits = ctx
+                            .watch<CatalogueProvider>()
+                            .search(q, limit: 4);
+                        final exact = hits.any(
+                          (e) => e.name.toLowerCase() == q.toLowerCase(),
+                        );
+                        if (exact && hits.length == 1) {
+                          return const SizedBox.shrink();
+                        }
+                        return Container(
+                          margin: const EdgeInsets.only(top: 6),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceMuted,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final entry in hits)
+                                InkWell(
+                                  onTap: () {
+                                    setState(() {
+                                      _nameController.text = entry.name;
+                                      _selectedCategory = entry.resolvedCategory;
+                                      _selectedAssetId = entry.hardwareAssetId;
+                                      _saveAsCustomCatalogueEntry = false;
+                                      _suppressInlineSuggestions = true;
+                                      if (_subtitleController.text.trim().isEmpty &&
+                                          entry.description != null) {
+                                        _subtitleController.text =
+                                            entry.description!;
+                                      }
+                                      if (_datasheetController.text.trim().isEmpty &&
+                                          entry.datasheetUrl != null) {
+                                        _datasheetController.text =
+                                            entry.datasheetUrl!;
+                                      }
+                                      if (_pinoutController.text.trim().isEmpty &&
+                                          entry.pinoutUrl != null) {
+                                        _pinoutController.text =
+                                            entry.pinoutUrl!;
+                                      }
+                                      if (_tagsController.text.trim().isEmpty &&
+                                          entry.suggestedTags.isNotEmpty) {
+                                        _tagsController.text =
+                                            entry.suggestedTags.join(', ');
+                                      }
+                                      final existingKeys = _specControllers
+                                          .map((p) => p.key.text.trim().toLowerCase())
+                                          .toSet();
+                                      for (final sp in entry.specifications.entries) {
+                                        final canon = SpecDictionaryService
+                                            .instance
+                                            .canonicalLabel(sp.key);
+                                        if (sp.value.trim().isNotEmpty &&
+                                            !existingKeys
+                                                .contains(canon.toLowerCase())) {
+                                          _specControllers.add(MapEntry(
+                                            TextEditingController(text: canon),
+                                            TextEditingController(text: sp.value),
+                                          ));
+                                        }
+                                      }
+                                    });
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.memory_rounded,
+                                          size: 16,
+                                          color: AppColors.primary,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            entry.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                        Text(
+                                          entry.resolvedCategory.shortLabel,
+                                          style: const TextStyle(
+                                            fontSize: 10.5,
+                                            color: AppColors.textTertiary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              if (!exact)
+                                InkWell(
+                                  onTap: () {
+                                    setState(() {
+                                      _saveAsCustomCatalogueEntry = true;
+                                      _suppressInlineSuggestions = true;
+                                    });
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.add_circle_outline_rounded,
+                                          size: 16,
+                                          color: AppColors.primary,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            'Add "$q" as custom component',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.primary,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        );
+                      }),
                     const SizedBox(height: 12),
                     Row(
                       children: [
@@ -553,7 +864,27 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                           ),
                         ),
                         TextButton.icon(
-                          onPressed: () => _addSpecRow(),
+                          onPressed: () async {
+                            final existing = _specControllers
+                                .map((e) => e.key.text.trim())
+                                .where((k) => k.isNotEmpty)
+                                .toSet();
+                            final picked = await SpecPickerSheet.show(
+                              context,
+                              categoryName: _selectedCategory.name,
+                              existingKeys: existing,
+                            );
+                            if (picked != null && mounted) {
+                              setState(() {
+                                for (final k in picked) {
+                                  _specControllers.add(MapEntry(
+                                    TextEditingController(text: k),
+                                    TextEditingController(),
+                                  ));
+                                }
+                              });
+                            }
+                          },
                           icon: const Icon(Icons.add_rounded, size: 16),
                           label: const Text('Add Spec'),
                           style: TextButton.styleFrom(
@@ -593,8 +924,32 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                                 flex: 3,
                                 child: TextFormField(
                                   controller: _specControllers[idx].value,
-                                  decoration: const InputDecoration(
-                                    hintText: 'Value (e.g. 3.3V)',
+                                  decoration: InputDecoration(
+                                    hintText: 'Value',
+                                    suffixIcon: IconButton(
+                                      tooltip: 'Typed editor',
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(
+                                        Icons.tune_rounded,
+                                        size: 16,
+                                      ),
+                                      onPressed: () async {
+                                        final val =
+                                            await SpecValueEditorSheet.show(
+                                          context,
+                                          specKey:
+                                              _specControllers[idx].key.text,
+                                          initialValue:
+                                              _specControllers[idx].value.text,
+                                        );
+                                        if (val != null && mounted) {
+                                          setState(() {
+                                            _specControllers[idx].value.text =
+                                                val;
+                                          });
+                                        }
+                                      },
+                                    ),
                                   ),
                                 ),
                               ),
