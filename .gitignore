@@ -50,3 +50,18 @@ app.*.map.json
 .env
 .env.*
 !.env.example
+
+# Local AGY development documentation
+/docs/agy/
+
+# Physical-device testing and personal backups
+/Dev_SS/
+
+# Temporary golden test failure artifacts
+/test/failures/
+
+# Component catalogue download cache
+/tools/component_catalogue/cache/
+
+# Local visual comparison artifacts
+/artifacts/obsidian-studio/comparisons/
