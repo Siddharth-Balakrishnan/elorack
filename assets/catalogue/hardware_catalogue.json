@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "id": "elorack_studio_original",
+      "name": "EloRack Studio Renders",
+      "author": "EloRack (generated original studio artwork)",
+      "description": "Original 3D-style hardware illustrations generated and background-matted locally for EloRack Obsidian Studio.",
+      "repositoryUrl": "https://github.com/Siddharth-Balakrishnan/elorack",
+      "licenseId": "EloRack-Original",
+      "licenseNotes": "Bundled locally with EloRack. Independent artwork; does not claim affiliation with third-party board manufacturers or open-source libraries."
+    },
+    {
+      "id": "elorack_procedural",
+      "name": "EloRack Procedural Footprints",
+      "author": "EloRack contributors",
+      "description": "Lightweight vector PCB and IC package footprints rendered natively in Flutter CustomPainter for unillustrated parts.",
+      "repositoryUrl": "https://github.com/Siddharth-Balakrishnan/elorack",
+      "licenseId": "MIT",
+      "licenseNotes": "Rendered at runtime offline with zero external dependencies."
+    }
+  ],
+  "plannedSources": [
+    {
+      "id": "kicad",
+      "name": "KiCad",
+      "author": "KiCad Project contributors",
+      "description": "Planned upstream source for electronic component geometry and 3D models (not yet imported into this build).",
+      "repositoryUrl": "https://www.kicad.org/",
+      "licenseId": "CC BY-SA 4.0",
+      "licenseExtra": "+ library exception",
+      "representativeAssetId": "dip8_ic"
+    },
+    {
+      "id": "wokwi_elements",
+      "name": "Wokwi Elements",
+      "author": "Uri Shaked & contributors",
+      "description": "Planned upstream source for SVG component illustrations (not yet imported into this build).",
+      "repositoryUrl": "https://github.com/wokwi/wokwi-elements",
+      "licenseId": "MIT License",
+      "representativeAssetId": "hc_sr04"
+    },
+    {
+      "id": "kicad_simple_libraries",
+      "name": "KiCad Simple Libraries",
+      "author": "Sajitha Aldeniya",
+      "description": "Planned upstream source for development boards and sensors (not yet imported into this build).",
+      "repositoryUrl": "https://github.com/SajithaAldeniya/kicad-simple-libraries",
+      "licenseId": "CC BY-SA 4.0",
+      "representativeAssetId": "esp32_wroom_32d"
+    },
+    {
+      "id": "arduino_kicad_library",
+      "name": "Arduino KiCad Library",
+      "author": "g200kg",
+      "description": "Planned upstream source for Arduino board models (not yet imported into this build).",
+      "repositoryUrl": "https://github.com/g200kg/kicad-lib-arduino",
+      "licenseId": "CC0-1.0",
+      "representativeAssetId": "arduino_nano_r3"
+    }
+  ],
+  "assets": [
+    {
+      "id": "esp32_wroom_32d",
+      "displayName": "ESP32-WROOM-32D",
+      "aliases": ["esp32-wroom-32d", "mcu-esp32-32d", "esp32 wroom 32d", "esp32-wroom-32"],
+      "manufacturerPartNumber": "ESP32-WROOM-32D",
+      "category": "microcontrollers",
+      "representationType": "exact",
+      "assetPath": "assets/hardware/esp32_wroom_32d.webp",
+      "sourceId": "elorack_studio_original",
+      "licenseId": "EloRack-Original",
+      "verificationStatus": "bundled_local",
+      "modifications": "Flood-fill alpha matting, tight crop, resized to 480px WebP."
+    },
+    {
+      "id": "arduino_nano_r3",
+      "displayName": "Arduino Nano R3",
+      "aliases": ["arduino nano r3", "arduino nano", "mcu-nano-r3", "a000005", "atmega328p nano"],
+      "manufacturerPartNumber": "A000005",
+      "category": "microcontrollers",
+      "representationType": "exact",
+      "assetPath": "assets/hardware/arduino_nano_r3.webp",
+      "sourceId": "elorack_studio_original",
+      "licenseId": "EloRack-Original",
+      "verificationStatus": "bundled_local",
+      "modifications": "Flood-fill alpha matting, tight crop, resized to 480px WebP."
+    },
+    {
+      "id": "dht22_sensor",
+      "displayName": "DHT22 / AM2302",
+      "aliases": ["dht22", "am2302", "dht22 / am2302", "sen-dht22-am", "sen-dht22"],
+      "manufacturerPartNumber": "AM2302",
+      "category": "sensors",
+      "representationType": "exact",
+      "assetPath": "assets/hardware/dht22_sensor.webp",
+      "sourceId": "elorack_studio_original",
+      "licenseId": "EloRack-Original",
+      "verificationStatus": "bundled_local",
+      "modifications": "Flood-fill alpha matting, tight crop, resized to 480px WebP."
+    },
+    {
+      "id": "hc_sr04",
+      "displayName": "HC-SR04 Ultrasonic",
+      "aliases": ["hc-sr04", "hc-sr04 ultrasonic", "sen-hc-sr04", "sen-hcsr04", "ultrasonic sensor"],
+      "manufacturerPartNumber": "HC-SR04",
+      "category": "sensors",
+      "representationType": "exact",
+      "assetPath": "assets/hardware/hc_sr04.webp",
+      "sourceId": "elorack_studio_original",
+      "licenseId": "EloRack-Original",
+      "verificationStatus": "bundled_local",
+      "modifications": "Flood-fill alpha matting, tight crop, resized to 480px WebP."
+    },
+    {
+      "id": "sg90_servo",
+      "displayName": "SG90 Micro Servo",
+      "aliases": ["sg90", "sg90 micro servo", "act-sg90-9g", "act-sg90", "towerpro sg90"],
+      "manufacturerPartNumber": "SG90",
+      "category": "actuators",
+      "representationType": "exact",
+      "assetPath": "assets/hardware/sg90_servo.webp",
+      "sourceId": "elorack_studio_original",
+      "licenseId": "EloRack-Original",
+      "verificationStatus": "bundled_local",
+      "modifications": "Flood-fill alpha matting, tight crop, resized to 480px WebP."
+    },
+    {
+      "id": "w5500_ethernet",
+      "displayName": "W5500 Ethernet Module",
+      "aliases": ["w5500", "w5500 ethernet module", "com-w5500-spi", "net-w5500"],
+      "manufacturerPartNumber": "W5500",
+      "category": "communication",
+      "representationType": "exact",
+      "assetPath": "assets/hardware/w5500_ethernet.webp",
+      "sourceId": "elorack_studio_original",
+      "licenseId": "EloRack-Original",
+      "verificationStatus": "bundled_local",
+      "modifications": "Flood-fill alpha matting, tight crop, resized to 480px WebP."
+    },
+    {
+      "id": "relay_4ch",
+      "displayName": "4-Channel Relay Board",
+      "aliases": ["4-channel relay board", "4ch relay", "pwr-rly-4ch", "4-channel relay"],
+      "manufacturerPartNumber": "SRD-05VDC-4CH",
+      "category": "power",
+      "representationType": "exact",
+      "assetPath": "assets/hardware/relay_4ch.webp",
+      "sourceId": "elorack_studio_original",
+      "licenseId": "EloRack-Original",
+      "verificationStatus": "bundled_local",
+      "modifications": "Flood-fill alpha matting, tight crop, resized to 480px WebP."
+    },
+    {
+      "id": "dip8_ic",
+      "displayName": "DIP-8 IC Package",
+      "aliases": ["dip-8", "dip8", "ne555", "lm358", "op-amp", "ic"],
+      "manufacturerPartNumber": null,
+      "category": "misc",
+      "representationType": "family",
+      "assetPath": "assets/hardware/dip8_ic.webp",
+      "sourceId": "elorack_studio_original",
+      "licenseId": "EloRack-Original",
+      "verificationStatus": "bundled_local",
+      "modifications": "Flood-fill alpha matting, tight crop, resized to 480px WebP."
+    }
+  ]
+}

@@ -1,0 +1,225 @@
+import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
+import '../models/hardware_component.dart';
+import '../models/hardware_project.dart';
+import '../models/workbench_layout.dart';
+import '../services/local_storage_service.dart';
+
+/// Persists Vault spatial workbench layout, project node positions,
+/// editable annotations, scan history, and pending focus-navigation requests.
+class WorkbenchProvider with ChangeNotifier {
+  final LocalStorageService _storage;
+  final _uuid = const Uuid();
+
+  List<RackLayout> _racks = [];
+  List<ProjectNodeLayout> _projectNodes = [];
+  List<WorkbenchAnnotation> _annotations = [];
+  List<ScanHistoryEntry> _scanHistory = [];
+
+  /// Transient focus request so Search / Project Profile / Details can pan
+  /// the Vault canvas to a specific component or project.
+  String? _pendingFocusComponentId;
+  String? _pendingFocusProjectId;
+
+  WorkbenchProvider(this._storage) {
+    loadData();
+  }
+
+  void loadData() {
+    _racks = _storage.loadRacks();
+    _projectNodes = _storage.loadProjectNodes();
+    _annotations = _storage.loadAnnotations();
+    _scanHistory = _storage.loadScanHistory();
+    notifyListeners();
+  }
+
+  List<RackLayout> get racks => List.unmodifiable(_racks);
+  List<ProjectNodeLayout> get projectNodes => List.unmodifiable(_projectNodes);
+  List<WorkbenchAnnotation> get annotations => List.unmodifiable(_annotations);
+  List<ScanHistoryEntry> get scanHistory => List.unmodifiable(_scanHistory);
+
+  String? get pendingFocusComponentId => _pendingFocusComponentId;
+  String? get pendingFocusProjectId => _pendingFocusProjectId;
+
+  void requestFocusComponent(String componentId) {
+    _pendingFocusComponentId = componentId;
+    _pendingFocusProjectId = null;
+    notifyListeners();
+  }
+
+  void requestFocusProject(String projectId) {
+    _pendingFocusProjectId = projectId;
+    _pendingFocusComponentId = null;
+    notifyListeners();
+  }
+
+  void clearFocusRequest() {
+    _pendingFocusComponentId = null;
+    _pendingFocusProjectId = null;
+  }
+
+  /// Ensures every rack referenced by real inventory components has a layout entry.
+  List<RackLayout> resolveRacksForComponents(
+      List<HardwareComponent> components) {
+    final map = {for (final r in _racks) r.rackId: r};
+    var autoIdx = 0;
+
+    for (final c in components) {
+      final rid = c.effectiveRackId;
+      if (!map.containsKey(rid)) {
+        final letter = rid.replaceFirst('rack-', '').toUpperCase();
+        final code = letter.length == 1 ? 'Rack $letter' : 'Rack ${letter.isEmpty ? 'G' : letter}';
+        final col = autoIdx % 2;
+        final row = 2 + (autoIdx ~/ 2);
+        map[rid] = RackLayout(
+          rackId: rid,
+          code: code,
+          name: c.category.label,
+          x: col == 0 ? 24 : 348,
+          y: 120 + row * 310.0,
+          variant: autoIdx % 7,
+        );
+        autoIdx++;
+      }
+    }
+
+    return map.values.toList();
+  }
+
+  /// Ensures every project with active allocations has a canvas node position.
+  Map<String, ProjectNodeLayout> resolveProjectNodes(
+      List<HardwareProject> projects) {
+    final map = {for (final n in _projectNodes) n.projectId: n};
+    var autoIdx = 0;
+    for (final p in projects) {
+      if (!map.containsKey(p.id)) {
+        map[p.id] = ProjectNodeLayout(
+          projectId: p.id,
+          x: 680,
+          y: 120 + autoIdx * 116.0,
+        );
+        autoIdx++;
+      }
+    }
+    return map;
+  }
+
+  Future<void> moveRack(String rackId, double x, double y) async {
+    final idx = _racks.indexWhere((r) => r.rackId == rackId);
+    if (idx != -1) {
+      _racks[idx] = _racks[idx].copyWith(x: x, y: y);
+    } else {
+      final letter = rackId.replaceFirst('rack-', '').toUpperCase();
+      _racks.add(RackLayout(
+        rackId: rackId,
+        code: letter.length == 1 ? 'Rack $letter' : 'Rack',
+        name: 'Storage',
+        x: x,
+        y: y,
+        variant: _racks.length % 7,
+      ));
+    }
+    await _storage.saveRacks(_racks);
+    notifyListeners();
+  }
+
+  Future<void> moveProjectNode(String projectId, double x, double y) async {
+    final idx = _projectNodes.indexWhere((n) => n.projectId == projectId);
+    if (idx != -1) {
+      _projectNodes[idx] = _projectNodes[idx].copyWith(x: x, y: y);
+    } else {
+      _projectNodes.add(ProjectNodeLayout(projectId: projectId, x: x, y: y));
+    }
+    await _storage.saveProjectNodes(_projectNodes);
+    notifyListeners();
+  }
+
+  Future<void> addAnnotation({
+    required AnnotationType type,
+    required String text,
+    required double x,
+    required double y,
+    double rotation = -0.05,
+    AnnotationAttachmentType attachedType = AnnotationAttachmentType.none,
+    String? attachedId,
+  }) async {
+    final note = WorkbenchAnnotation(
+      id: _uuid.v4(),
+      type: type,
+      text: text.trim(),
+      x: x,
+      y: y,
+      rotation: rotation,
+      attachedType: attachedType,
+      attachedId: attachedId,
+    );
+    _annotations.add(note);
+    await _storage.saveAnnotations(_annotations);
+    notifyListeners();
+  }
+
+  Future<void> updateAnnotation(WorkbenchAnnotation updated) async {
+    final idx = _annotations.indexWhere((a) => a.id == updated.id);
+    if (idx != -1) {
+      _annotations[idx] = updated;
+      await _storage.saveAnnotations(_annotations);
+      notifyListeners();
+    }
+  }
+
+  Future<void> moveAnnotation(String id, double x, double y) async {
+    final idx = _annotations.indexWhere((a) => a.id == id);
+    if (idx != -1) {
+      _annotations[idx] = _annotations[idx].copyWith(x: x, y: y);
+      await _storage.saveAnnotations(_annotations);
+      notifyListeners();
+    }
+  }
+
+  Future<void> deleteAnnotation(String id) async {
+    _annotations.removeWhere((a) => a.id == id);
+    await _storage.saveAnnotations(_annotations);
+    notifyListeners();
+  }
+
+  Future<void> recordScan({
+    required String code,
+    String? componentId,
+    bool isManual = false,
+  }) async {
+    final trimmed = code.trim();
+    if (trimmed.isEmpty) return;
+
+    _scanHistory.removeWhere(
+      (e) => e.code.toLowerCase() == trimmed.toLowerCase(),
+    );
+    _scanHistory.insert(
+      0,
+      ScanHistoryEntry(
+        code: trimmed,
+        componentId: componentId,
+        isManual: isManual,
+        timestamp: DateTime.now(),
+      ),
+    );
+    if (_scanHistory.length > 30) {
+      _scanHistory = _scanHistory.sublist(0, 30);
+    }
+    await _storage.saveScanHistory(_scanHistory);
+    notifyListeners();
+  }
+
+  Future<void> clearScanHistory() async {
+    _scanHistory.clear();
+    await _storage.saveScanHistory(_scanHistory);
+    notifyListeners();
+  }
+
+  List<WorkbenchAnnotation> annotationsForComponent(String componentId) {
+    return _annotations
+        .where((a) =>
+            a.attachedType == AnnotationAttachmentType.component &&
+            a.attachedId == componentId)
+        .toList();
+  }
+}

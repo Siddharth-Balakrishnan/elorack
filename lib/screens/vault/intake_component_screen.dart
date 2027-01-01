@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../models/hardware_component.dart';
+import '../../providers/settings_provider.dart';
 import '../../providers/inventory_provider.dart';
 import '../../widgets/glass_background.dart';
 import '../../widgets/glass_card.dart';
@@ -669,8 +670,8 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                               controller: _unitPriceController,
                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
                               style: AppTypography.tabular(fontSize: 13.5),
-                              decoration: const InputDecoration(
-                                labelText: 'Unit Price (₹)',
+                              decoration: InputDecoration(
+                                labelText: 'Unit Price (${context.watch<SettingsProvider>().currencySymbol})',
                                 hintText: '0.00',
                               ),
                             ),
@@ -747,7 +748,7 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                     ? const SizedBox(
                         width: 20,
                         height: 20,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                        child: CircularProgressIndicator(color: Color(0xFFF2ECE1), strokeWidth: 2),
                       )
                     : Text(isEdit ? 'Update Component' : 'Save to EloRack'),
               ),

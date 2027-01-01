@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
-import '../core/constants/app_colors.dart';
+import '../core/theme/obsidian_colors.dart';
+import '../core/theme/obsidian_typography.dart';
 
 class StatusBadge extends StatelessWidget {
   final String label;
   final Color textColor;
   final Color backgroundColor;
+  final Color? borderColor;
   final IconData? icon;
   final double fontSize;
   final EdgeInsetsGeometry padding;
@@ -14,9 +16,10 @@ class StatusBadge extends StatelessWidget {
     required this.label,
     required this.textColor,
     required this.backgroundColor,
+    this.borderColor,
     this.icon,
-    this.fontSize = 10.5,
-    this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+    this.fontSize = 11,
+    this.padding = const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
   });
 
   factory StatusBadge.stock({
@@ -26,59 +29,58 @@ class StatusBadge extends StatelessWidget {
     if (availableQuantity <= 0) {
       return const StatusBadge(
         label: 'Out of Stock',
-        textColor: AppColors.dangerDark,
-        backgroundColor: AppColors.dangerBadge,
+        textColor: ObsidianColors.coral,
+        backgroundColor: ObsidianColors.coralTint,
+        borderColor: Color(0x55ED9279),
       );
     } else if (availableQuantity <= lowStockThreshold) {
       return const StatusBadge(
         label: 'Low Stock',
-        textColor: AppColors.warningDark,
-        backgroundColor: AppColors.warningBadge,
+        textColor: ObsidianColors.amber,
+        backgroundColor: ObsidianColors.amberTint,
+        borderColor: Color(0x55E9B46F),
       );
     } else {
       return const StatusBadge(
         label: 'In Stock',
-        textColor: AppColors.successDark,
-        backgroundColor: AppColors.successBadge,
+        textColor: ObsidianColors.sage,
+        backgroundColor: ObsidianColors.sageTint,
+        borderColor: Color(0x55A6C49D),
       );
     }
   }
 
-  factory StatusBadge.success(String text, {IconData? icon}) {
-    return StatusBadge(
-      label: text,
-      textColor: AppColors.successDark,
-      backgroundColor: AppColors.successBadge,
-      icon: icon,
-    );
-  }
+  factory StatusBadge.success(String text, {IconData? icon}) => StatusBadge(
+        label: text,
+        textColor: ObsidianColors.sage,
+        backgroundColor: ObsidianColors.sageTint,
+        borderColor: const Color(0x55A6C49D),
+        icon: icon,
+      );
 
-  factory StatusBadge.warning(String text, {IconData? icon}) {
-    return StatusBadge(
-      label: text,
-      textColor: AppColors.warningDark,
-      backgroundColor: AppColors.warningBadge,
-      icon: icon,
-    );
-  }
+  factory StatusBadge.warning(String text, {IconData? icon}) => StatusBadge(
+        label: text,
+        textColor: ObsidianColors.amber,
+        backgroundColor: ObsidianColors.amberTint,
+        borderColor: const Color(0x55E9B46F),
+        icon: icon,
+      );
 
-  factory StatusBadge.danger(String text, {IconData? icon}) {
-    return StatusBadge(
-      label: text,
-      textColor: AppColors.dangerDark,
-      backgroundColor: AppColors.dangerBadge,
-      icon: icon,
-    );
-  }
+  factory StatusBadge.danger(String text, {IconData? icon}) => StatusBadge(
+        label: text,
+        textColor: ObsidianColors.coral,
+        backgroundColor: ObsidianColors.coralTint,
+        borderColor: const Color(0x55ED9279),
+        icon: icon,
+      );
 
-  factory StatusBadge.neutral(String text, {IconData? icon}) {
-    return StatusBadge(
-      label: text,
-      textColor: AppColors.textSecondary,
-      backgroundColor: AppColors.surfaceMuted,
-      icon: icon,
-    );
-  }
+  factory StatusBadge.neutral(String text, {IconData? icon}) => StatusBadge(
+        label: text,
+        textColor: ObsidianColors.textSecondary,
+        backgroundColor: ObsidianColors.surfaceElevated,
+        borderColor: ObsidianColors.outline,
+        icon: icon,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -87,21 +89,24 @@ class StatusBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: backgroundColor,
         borderRadius: BorderRadius.circular(999),
+        border: borderColor != null
+            ? Border.all(color: borderColor!, width: 1)
+            : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: fontSize + 1.5, color: textColor),
-            const SizedBox(width: 3.5),
+            Icon(icon, size: fontSize + 2, color: textColor),
+            const SizedBox(width: 4),
           ],
           Text(
             label,
-            style: TextStyle(
+            style: ObsidianTypography.sans(
               fontSize: fontSize,
               fontWeight: FontWeight.w600,
               color: textColor,
-              height: 1.15,
+              height: 1.1,
             ),
           ),
         ],

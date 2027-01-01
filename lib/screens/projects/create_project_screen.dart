@@ -269,7 +269,7 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
                                 Icon(
                                   preset['icon'] as IconData,
                                   size: 14,
-                                  color: isSelected ? Colors.white : AppColors.textSecondary,
+                                  color: isSelected ? const Color(0xFF191512) : AppColors.textSecondary,
                                 ),
                                 const SizedBox(width: 5),
                                 Text(
@@ -277,7 +277,7 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                                    color: isSelected ? Colors.white : AppColors.textPrimary,
+                                    color: isSelected ? const Color(0xFF191512) : AppColors.textPrimary,
                                   ),
                                 ),
                               ],
@@ -440,7 +440,7 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
                           onPressed: _addTeamMember,
                           style: IconButton.styleFrom(
                             backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.white,
+                            foregroundColor: const Color(0xFF191512),
                             minimumSize: const Size(44, 44),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -529,7 +529,7 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
                         ? const SizedBox(
                             width: 20,
                             height: 20,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                            child: CircularProgressIndicator(color: Color(0xFFF2ECE1), strokeWidth: 2),
                           )
                         : Text(isEdit ? 'Save Changes' : 'Create Project'),
                   ),

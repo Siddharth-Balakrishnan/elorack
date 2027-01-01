@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
-import '../core/constants/app_colors.dart';
+import '../core/theme/obsidian_colors.dart';
+
+const Object _unset = Object();
 
 enum ComponentCategory {
   microcontrollers,
@@ -32,6 +34,27 @@ enum ComponentCategory {
     }
   }
 
+  String get shortLabel {
+    switch (this) {
+      case ComponentCategory.microcontrollers:
+        return 'MCU';
+      case ComponentCategory.sensors:
+        return 'SEN';
+      case ComponentCategory.actuators:
+        return 'ACT';
+      case ComponentCategory.communication:
+        return 'NET';
+      case ComponentCategory.power:
+        return 'PWR';
+      case ComponentCategory.displays:
+        return 'DSP';
+      case ComponentCategory.passives:
+        return 'PAS';
+      case ComponentCategory.misc:
+        return 'MISC';
+    }
+  }
+
   IconData get icon {
     switch (this) {
       case ComponentCategory.microcontrollers:
@@ -39,7 +62,7 @@ enum ComponentCategory {
       case ComponentCategory.sensors:
         return Icons.sensors_rounded;
       case ComponentCategory.actuators:
-        return Icons.smart_toy_outlined;
+        return Icons.precision_manufacturing_outlined;
       case ComponentCategory.communication:
         return Icons.wifi_tethering_rounded;
       case ComponentCategory.power:
@@ -49,34 +72,32 @@ enum ComponentCategory {
       case ComponentCategory.passives:
         return Icons.grain_rounded;
       case ComponentCategory.misc:
-        return Icons.category_rounded;
+        return Icons.category_outlined;
     }
   }
 
   Color get color {
     switch (this) {
       case ComponentCategory.microcontrollers:
-        return AppColors.catMicrocontroller;
+        return ObsidianColors.catMicrocontroller;
       case ComponentCategory.sensors:
-        return AppColors.catSensor;
+        return ObsidianColors.catSensor;
       case ComponentCategory.actuators:
-        return AppColors.catActuator;
+        return ObsidianColors.catActuator;
       case ComponentCategory.communication:
-        return AppColors.catCommunication;
+        return ObsidianColors.catCommunication;
       case ComponentCategory.power:
-        return AppColors.catPower;
+        return ObsidianColors.catPower;
       case ComponentCategory.displays:
-        return AppColors.catDisplay;
+        return ObsidianColors.catDisplay;
       case ComponentCategory.passives:
-        return AppColors.catPassives;
+        return ObsidianColors.catPassives;
       case ComponentCategory.misc:
-        return AppColors.catMisc;
+        return ObsidianColors.catMisc;
     }
   }
 
-  Color get badgeBg {
-    return color.withValues(alpha: 0.12);
-  }
+  Color get badgeBg => color.withValues(alpha: 0.16);
 }
 
 class HardwareComponent {
@@ -89,6 +110,9 @@ class HardwareComponent {
   final int inUseQuantity;
   final int lowStockThreshold;
   final String physicalLocation;
+  final String? rackId;
+  final String? assetId;
+  final String? notes;
   final bool isProcurementTracked;
   final String? vendor;
   final double? unitPrice;
@@ -109,6 +133,9 @@ class HardwareComponent {
     this.inUseQuantity = 0,
     this.lowStockThreshold = 5,
     required this.physicalLocation,
+    this.rackId,
+    this.assetId,
+    this.notes,
     this.isProcurementTracked = false,
     this.vendor,
     this.unitPrice,
@@ -122,7 +149,25 @@ class HardwareComponent {
 
   int get availableQuantity => totalQuantity - inUseQuantity;
   bool get isOutOfStock => availableQuantity <= 0;
-  bool get isLowStock => availableQuantity <= lowStockThreshold && availableQuantity > 0;
+  bool get isLowStock =>
+      availableQuantity <= lowStockThreshold && availableQuantity > 0;
+
+  String get effectiveRackId {
+    if (rackId != null && rackId!.trim().isNotEmpty) {
+      return rackId!.trim().toLowerCase();
+    }
+    final binMatch =
+        RegExp(r'bin\s*([a-z])', caseSensitive: false).firstMatch(physicalLocation);
+    if (binMatch != null) {
+      return 'rack-${binMatch.group(1)!.toLowerCase()}';
+    }
+    final rackMatch =
+        RegExp(r'rack\s*([a-z0-9]+)', caseSensitive: false).firstMatch(physicalLocation);
+    if (rackMatch != null) {
+      return 'rack-${rackMatch.group(1)!.toLowerCase()}';
+    }
+    return 'rack-general';
+  }
 
   String get stockStatusLabel {
     if (isOutOfStock) return 'Out of Stock';
@@ -131,15 +176,15 @@ class HardwareComponent {
   }
 
   Color get stockStatusColor {
-    if (isOutOfStock) return AppColors.danger;
-    if (isLowStock) return AppColors.warning;
-    return AppColors.success;
+    if (isOutOfStock) return ObsidianColors.coral;
+    if (isLowStock) return ObsidianColors.amber;
+    return ObsidianColors.sage;
   }
 
   Color get stockStatusBadgeColor {
-    if (isOutOfStock) return AppColors.dangerBadge;
-    if (isLowStock) return AppColors.warningBadge;
-    return AppColors.successBadge;
+    if (isOutOfStock) return ObsidianColors.coralTint;
+    if (isLowStock) return ObsidianColors.amberTint;
+    return ObsidianColors.sageTint;
   }
 
   HardwareComponent copyWith({
@@ -152,12 +197,15 @@ class HardwareComponent {
     int? inUseQuantity,
     int? lowStockThreshold,
     String? physicalLocation,
+    Object? rackId = _unset,
+    Object? assetId = _unset,
+    Object? notes = _unset,
     bool? isProcurementTracked,
-    String? vendor,
-    double? unitPrice,
+    Object? vendor = _unset,
+    Object? unitPrice = _unset,
     Map<String, String>? specs,
-    String? datasheetUrl,
-    String? pinoutUrl,
+    Object? datasheetUrl = _unset,
+    Object? pinoutUrl = _unset,
     List<String>? tags,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -172,12 +220,19 @@ class HardwareComponent {
       inUseQuantity: inUseQuantity ?? this.inUseQuantity,
       lowStockThreshold: lowStockThreshold ?? this.lowStockThreshold,
       physicalLocation: physicalLocation ?? this.physicalLocation,
+      rackId: identical(rackId, _unset) ? this.rackId : rackId as String?,
+      assetId: identical(assetId, _unset) ? this.assetId : assetId as String?,
+      notes: identical(notes, _unset) ? this.notes : notes as String?,
       isProcurementTracked: isProcurementTracked ?? this.isProcurementTracked,
-      vendor: vendor ?? this.vendor,
-      unitPrice: unitPrice ?? this.unitPrice,
+      vendor: identical(vendor, _unset) ? this.vendor : vendor as String?,
+      unitPrice:
+          identical(unitPrice, _unset) ? this.unitPrice : unitPrice as double?,
       specs: specs ?? this.specs,
-      datasheetUrl: datasheetUrl ?? this.datasheetUrl,
-      pinoutUrl: pinoutUrl ?? this.pinoutUrl,
+      datasheetUrl: identical(datasheetUrl, _unset)
+          ? this.datasheetUrl
+          : datasheetUrl as String?,
+      pinoutUrl:
+          identical(pinoutUrl, _unset) ? this.pinoutUrl : pinoutUrl as String?,
       tags: tags ?? this.tags,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -195,6 +250,9 @@ class HardwareComponent {
       'inUseQuantity': inUseQuantity,
       'lowStockThreshold': lowStockThreshold,
       'physicalLocation': physicalLocation,
+      'rackId': rackId,
+      'assetId': assetId,
+      'notes': notes,
       'isProcurementTracked': isProcurementTracked,
       'vendor': vendor,
       'unitPrice': unitPrice,
@@ -241,6 +299,9 @@ class HardwareComponent {
       inUseQuantity: (json['inUseQuantity'] as num?)?.toInt() ?? 0,
       lowStockThreshold: (json['lowStockThreshold'] as num?)?.toInt() ?? 5,
       physicalLocation: json['physicalLocation'] as String? ?? 'General Storage',
+      rackId: json['rackId'] as String?,
+      assetId: json['assetId'] as String?,
+      notes: json['notes'] as String?,
       isProcurementTracked: json['isProcurementTracked'] as bool? ?? false,
       vendor: json['vendor'] as String?,
       unitPrice: (json['unitPrice'] as num?)?.toDouble(),
@@ -257,4 +318,3 @@ class HardwareComponent {
     );
   }
 }
-

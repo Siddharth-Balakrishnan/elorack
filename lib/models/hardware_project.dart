@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
-import '../core/constants/app_colors.dart';
+import '../core/theme/obsidian_colors.dart';
+
+const Object _unset = Object();
 
 enum ProjectStatus {
   planning,
@@ -20,29 +22,42 @@ enum ProjectStatus {
     }
   }
 
+  IconData get icon {
+    switch (this) {
+      case ProjectStatus.planning:
+        return Icons.layers_outlined;
+      case ProjectStatus.inProgress:
+        return Icons.play_arrow_rounded;
+      case ProjectStatus.completed:
+        return Icons.check_rounded;
+      case ProjectStatus.archived:
+        return Icons.archive_outlined;
+    }
+  }
+
   Color get color {
     switch (this) {
       case ProjectStatus.planning:
-        return AppColors.warning;
+        return ObsidianColors.textPrimary;
       case ProjectStatus.inProgress:
-        return AppColors.primary;
+        return ObsidianColors.sage;
       case ProjectStatus.completed:
-        return AppColors.success;
+        return ObsidianColors.sageBright;
       case ProjectStatus.archived:
-        return AppColors.textSecondary;
+        return ObsidianColors.textMuted;
     }
   }
 
   Color get badgeBg {
     switch (this) {
       case ProjectStatus.planning:
-        return AppColors.warningBadge;
+        return ObsidianColors.surfaceElevated;
       case ProjectStatus.inProgress:
-        return AppColors.primaryLight;
+        return ObsidianColors.sageTint;
       case ProjectStatus.completed:
-        return AppColors.successBadge;
+        return ObsidianColors.sageTint;
       case ProjectStatus.archived:
-        return AppColors.textTertiary.withValues(alpha: 0.15);
+        return ObsidianColors.surfaceSecondary;
     }
   }
 }
@@ -66,11 +81,11 @@ enum ProjectPriority {
   Color get color {
     switch (this) {
       case ProjectPriority.low:
-        return AppColors.textSecondary;
+        return ObsidianColors.sage;
       case ProjectPriority.medium:
-        return AppColors.warning;
+        return ObsidianColors.amber;
       case ProjectPriority.high:
-        return AppColors.danger;
+        return ObsidianColors.coral;
     }
   }
 }
@@ -78,29 +93,36 @@ enum ProjectPriority {
 class ProjectAllocation {
   final String componentId;
   final int quantity;
+  final String? note;
 
   const ProjectAllocation({
     required this.componentId,
     required this.quantity,
+    this.note,
   });
 
   Map<String, dynamic> toJson() => {
-    'componentId': componentId,
-    'quantity': quantity,
-  };
+        'componentId': componentId,
+        'quantity': quantity,
+        if (note != null) 'note': note,
+      };
 
-  factory ProjectAllocation.fromJson(Map<String, dynamic> json) => ProjectAllocation(
-    componentId: json['componentId'] as String,
-    quantity: (json['quantity'] as num).toInt(),
-  );
+  factory ProjectAllocation.fromJson(Map<String, dynamic> json) =>
+      ProjectAllocation(
+        componentId: json['componentId'] as String,
+        quantity: (json['quantity'] as num).toInt(),
+        note: json['note'] as String?,
+      );
 
   ProjectAllocation copyWith({
     String? componentId,
     int? quantity,
+    Object? note = _unset,
   }) {
     return ProjectAllocation(
       componentId: componentId ?? this.componentId,
       quantity: quantity ?? this.quantity,
+      note: identical(note, _unset) ? this.note : note as String?,
     );
   }
 }
@@ -110,6 +132,7 @@ class HardwareProject {
   final String name;
   final String description;
   final String categoryIconKey;
+  final String? heroAssetId;
   final ProjectStatus status;
   final ProjectPriority priority;
   final int completionPercent;
@@ -125,6 +148,7 @@ class HardwareProject {
     required this.name,
     required this.description,
     required this.categoryIconKey,
+    this.heroAssetId,
     this.status = ProjectStatus.planning,
     this.priority = ProjectPriority.medium,
     this.completionPercent = 0,
@@ -139,20 +163,23 @@ class HardwareProject {
   int get totalAllocatedQuantity =>
       allocations.fold(0, (sum, alloc) => sum + alloc.quantity);
 
+  int get distinctPartTypesCount =>
+      allocations.where((a) => a.quantity > 0).length;
+
   IconData get icon {
     switch (categoryIconKey.toLowerCase()) {
       case 'iot':
-        return Icons.cloud_sync_rounded;
+        return Icons.eco_outlined;
       case 'drone':
         return Icons.flight_takeoff_rounded;
       case 'gaming':
-        return Icons.sports_esports_rounded;
+        return Icons.sports_esports_outlined;
       case 'robotics':
-        return Icons.smart_toy_rounded;
+        return Icons.precision_manufacturing_outlined;
       case 'automation':
-        return Icons.settings_remote_rounded;
+        return Icons.sensors_rounded;
       case 'wearable':
-        return Icons.watch_rounded;
+        return Icons.watch_outlined;
       case 'audio':
         return Icons.graphic_eq_rounded;
       default:
@@ -165,11 +192,12 @@ class HardwareProject {
     String? name,
     String? description,
     String? categoryIconKey,
+    Object? heroAssetId = _unset,
     ProjectStatus? status,
     ProjectPriority? priority,
     int? completionPercent,
     int? healthScore,
-    DateTime? targetDate,
+    Object? targetDate = _unset,
     List<String>? teamMembers,
     List<ProjectAllocation>? allocations,
     DateTime? createdAt,
@@ -180,11 +208,16 @@ class HardwareProject {
       name: name ?? this.name,
       description: description ?? this.description,
       categoryIconKey: categoryIconKey ?? this.categoryIconKey,
+      heroAssetId: identical(heroAssetId, _unset)
+          ? this.heroAssetId
+          : heroAssetId as String?,
       status: status ?? this.status,
       priority: priority ?? this.priority,
       completionPercent: completionPercent ?? this.completionPercent,
       healthScore: healthScore ?? this.healthScore,
-      targetDate: targetDate ?? this.targetDate,
+      targetDate: identical(targetDate, _unset)
+          ? this.targetDate
+          : targetDate as DateTime?,
       teamMembers: teamMembers ?? this.teamMembers,
       allocations: allocations ?? this.allocations,
       createdAt: createdAt ?? this.createdAt,
@@ -198,6 +231,7 @@ class HardwareProject {
       'name': name,
       'description': description,
       'categoryIconKey': categoryIconKey,
+      'heroAssetId': heroAssetId,
       'status': status.name,
       'priority': priority.name,
       'completionPercent': completionPercent,
@@ -253,6 +287,7 @@ class HardwareProject {
       name: json['name'] as String,
       description: json['description'] as String? ?? '',
       categoryIconKey: json['categoryIconKey'] as String? ?? 'iot',
+      heroAssetId: json['heroAssetId'] as String?,
       status: stat,
       priority: pri,
       completionPercent: (json['completionPercent'] as num?)?.toInt() ?? 0,
@@ -271,4 +306,3 @@ class HardwareProject {
     );
   }
 }
-

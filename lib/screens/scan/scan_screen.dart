@@ -4,43 +4,69 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
-import '../../core/constants/app_colors.dart';
+import '../../core/assets/hardware_illustration.dart';
 import '../../core/constants/app_typography.dart';
+import '../../core/theme/obsidian_colors.dart';
+import '../../core/theme/obsidian_tokens.dart';
+import '../../core/theme/obsidian_typography.dart';
+import '../../core/widgets/studio_background.dart';
+import '../../core/widgets/studio_header.dart';
+import '../../models/hardware_component.dart';
+import '../../models/workbench_layout.dart';
 import '../../providers/inventory_provider.dart';
 import '../../providers/settings_provider.dart';
-import '../../widgets/glass_background.dart';
+import '../../providers/workbench_provider.dart';
+import '../../widgets/low_stock_sheet.dart';
+import '../../widgets/quick_add_sheet.dart';
 
 class ScanScreen extends StatefulWidget {
-  const ScanScreen({super.key});
+  /// Passed from the bottom-navigation shell so camera hardware is paused
+  /// whenever the Scan tab is hidden inside IndexedStack.
+  final bool isTabActive;
+
+  const ScanScreen({
+    super.key,
+    this.isTabActive = true,
+  });
 
   @override
   State<ScanScreen> createState() => _ScanScreenState();
 }
 
-class _ScanScreenState extends State<ScanScreen> {
-  final _manualLookupController = TextEditingController();
+class _ScanScreenState extends State<ScanScreen>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  final _manualController = TextEditingController();
   MobileScannerController? _scannerController;
+  late final AnimationController _scanLineController;
+
+  bool _isManualMode = false;
+  bool _isBulkMode = false;
+  bool _torchOn = false;
   bool _isProcessing = false;
   bool _cameraHasError = false;
+  String? _lastDetectedCode;
+  DateTime? _lastDetectedAt;
 
-  final List<String> _demoSkus = [
-    'MCU-ESP32-32D',
-    'MCU-NANO-R3',
-    'SEN-DHT22-AM',
-    'SEN-HC-SR04',
-    'ACT-SG90-9G',
-    'PWR-RLY-4CH',
-    'COM-W5500-SPI',
-    'COM-PN532-V3',
-  ];
+  // Bulk scan session queue (suppresses unintended duplicates; never mutates stock)
+  final List<String> _bulkCodes = [];
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scanLineController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2400),
+    )..repeat(reverse: true);
+    _initScanner();
+  }
+
+  void _initScanner() {
     try {
       _scannerController = MobileScannerController(
         detectionSpeed: DetectionSpeed.normal,
         returnImage: false,
+        autoStart: widget.isTabActive && !_isManualMode,
       );
     } catch (_) {
       _cameraHasError = true;
@@ -48,21 +74,91 @@ class _ScanScreenState extends State<ScanScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant ScanScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isTabActive != widget.isTabActive) {
+      _syncCameraState();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_scannerController == null || _cameraHasError) return;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      _safeStopCamera();
+    } else if (state == AppLifecycleState.resumed) {
+      _syncCameraState();
+    }
+  }
+
+  void _syncCameraState() {
+    if (_scannerController == null || _cameraHasError) return;
+    if (widget.isTabActive && !_isManualMode) {
+      _safeStartCamera();
+    } else {
+      _safeStopCamera();
+    }
+  }
+
+  Future<void> _safeStartCamera() async {
+    try {
+      await _scannerController?.start();
+    } catch (_) {
+      // Camera may be unavailable on desktop/emulator
+    }
+  }
+
+  Future<void> _safeStopCamera() async {
+    try {
+      await _scannerController?.stop();
+    } catch (_) {}
+  }
+
+  @override
   void dispose() {
-    _manualLookupController.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _scanLineController.dispose();
+    _manualController.dispose();
     _scannerController?.dispose();
     super.dispose();
   }
 
-  void _handleBarcode(String rawValue) {
-    if (_isProcessing) return;
-    _isProcessing = true;
+  Future<void> _toggleTorch() async {
+    if (_scannerController == null || _cameraHasError) return;
+    try {
+      await _scannerController!.toggleTorch();
+      if (mounted) setState(() => _torchOn = !_torchOn);
+    } catch (_) {}
+  }
 
+  void _setMode({required bool manual}) {
+    if (_isManualMode == manual) return;
+    setState(() => _isManualMode = manual);
+    _syncCameraState();
+  }
+
+  Future<void> _handleBarcode(
+    String rawValue, {
+    bool isManual = false,
+  }) async {
     final trimmed = rawValue.trim();
-    if (trimmed.isEmpty) {
-      _isProcessing = false;
+    if (trimmed.isEmpty) return;
+
+    // Suppress repeated rapid identical barcode frames
+    final now = DateTime.now();
+    if (!isManual &&
+        _lastDetectedCode == trimmed &&
+        _lastDetectedAt != null &&
+        now.difference(_lastDetectedAt!).inMilliseconds < 1800) {
       return;
     }
+
+    if (_isProcessing) return;
+    _isProcessing = true;
+    _lastDetectedCode = trimmed;
+    _lastDetectedAt = now;
 
     final settings = context.read<SettingsProvider>();
     if (settings.barcodeVibrate) {
@@ -70,25 +166,58 @@ class _ScanScreenState extends State<ScanScreen> {
     }
 
     final inventory = context.read<InventoryProvider>();
+    final workbench = context.read<WorkbenchProvider>();
     final comp = inventory.getComponentBySku(trimmed) ??
         inventory.getComponentById(trimmed);
 
+    await workbench.recordScan(
+      code: trimmed,
+      componentId: comp?.id,
+      isManual: isManual,
+    );
+
+    if (!mounted) {
+      _isProcessing = false;
+      return;
+    }
+
+    if (_isBulkMode && !isManual) {
+      if (!_bulkCodes.any((c) => c.toLowerCase() == trimmed.toLowerCase())) {
+        setState(() => _bulkCodes.insert(0, trimmed));
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(milliseconds: 1200),
+          content: Text(
+            comp != null
+                ? 'Added ${comp.name} to bulk queue'
+                : 'Queued unknown code: $trimmed',
+          ),
+        ),
+      );
+      _isProcessing = false;
+      return;
+    }
+
     if (comp != null) {
+      await _safeStopCamera();
+      if (!mounted) return;
       context.push('/component/${comp.id}').then((_) {
         _isProcessing = false;
+        _syncCameraState();
       });
     } else {
-      _showNotFoundDialog(trimmed);
+      _showUnknownCodeDialog(trimmed);
     }
   }
 
-  void _showNotFoundDialog(String searchedCode) {
+  void _showUnknownCodeDialog(String code) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('SKU Not Found'),
         content: Text(
-          'No component in EloRack matches "$searchedCode". Would you like to create a new component with this SKU?',
+          'No component matches "$code". Retry scanning, enter another SKU, or create a new component pre-filled with this identifier.',
         ),
         actions: [
           OutlinedButton(
@@ -96,261 +225,665 @@ class _ScanScreenState extends State<ScanScreen> {
               Navigator.pop(ctx);
               _isProcessing = false;
             },
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            ),
-            child: const Text('Cancel'),
+            child: const Text('Retry'),
           ),
           ElevatedButton(
             onPressed: () {
               Navigator.pop(ctx);
               _isProcessing = false;
-              context.push('/component/new?sku=${Uri.encodeComponent(searchedCode)}');
+              context.push('/component/new?sku=${Uri.encodeComponent(code)}');
             },
-            style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            ),
-            child: const Text('Create Component'),
+            child: const Text('Add Component'),
           ),
         ],
       ),
-    ).then((_) {
-      _isProcessing = false;
-    });
+    ).then((_) => _isProcessing = false);
+  }
+
+  void _showGalleryNotice() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Local gallery image picking is not bundled in this build. Use live camera or Manual Entry.',
+        ),
+      ),
+    );
+  }
+
+  void _showAllHistorySheet(
+    BuildContext context,
+    List<ScanHistoryEntry> history,
+    InventoryProvider inventory,
+  ) {
+    showModalBottomSheet(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.72,
+        ),
+        decoration: const BoxDecoration(
+          color: ObsidianColors.surfacePrimary,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+          border: Border(
+            top: BorderSide(color: ObsidianColors.outline),
+            left: BorderSide(color: ObsidianColors.outline),
+            right: BorderSide(color: ObsidianColors.outline),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: ObsidianColors.outlineStrong,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    Text(
+                      'Scan History',
+                      style: ObsidianTypography.sans(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const Spacer(),
+                    if (history.isNotEmpty)
+                      TextButton(
+                        onPressed: () async {
+                          await context
+                              .read<WorkbenchProvider>()
+                              .clearScanHistory();
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        },
+                        child: const Text(
+                          'Clear',
+                          style: TextStyle(color: ObsidianColors.coral),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: history.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, i) {
+                      final entry = history[i];
+                      final comp = entry.componentId != null
+                          ? inventory.getComponentById(entry.componentId!)
+                          : inventory.getComponentBySku(entry.code);
+                      return _buildRecentScanRow(
+                        context,
+                        entry: entry,
+                        component: comp,
+                        onTapOverride: () {
+                          Navigator.pop(ctx);
+                          if (comp != null) {
+                            context.push('/component/${comp.id}');
+                          } else {
+                            _manualController.text = entry.code;
+                            _setMode(manual: true);
+                          }
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return GlassBackground(
+    final inventory = context.watch<InventoryProvider>();
+    final settings = context.watch<SettingsProvider>();
+    final workbench = context.watch<WorkbenchProvider>();
+    final lowStockCount = inventory.lowStockComponents.length;
+    final history = workbench.scanHistory;
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+
+    return StudioBackground(
       child: SafeArea(
         bottom: false,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Clean typographic header (no square icon badge)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
+            StudioHeader(
+              showHatch: true,
+              hasAlertDot: lowStockCount > 0 && settings.lowStockAlerts,
+              onNotificationsTap: () => LowStockSheet.show(context),
+              onQuickAddTap: () => QuickAddSheet.show(
+                context,
+                onAddComponent: () => context.push('/component/new'),
+                onAddProject: () => context.push('/project/new'),
+              ),
+            ),
+
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  ObsidianTokens.pagePaddingH,
+                  2,
+                  ObsidianTokens.pagePaddingH,
+                  ObsidianTokens.dockClearance + 16,
+                ),
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  Text(
+                    'Scan',
+                    style: ObsidianTypography.sans(
+                      fontSize: 36,
+                      fontWeight: FontWeight.w700,
+                      color: ObsidianColors.textPrimary,
+                      letterSpacing: -1.0,
+                      height: 1.05,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'Scan a barcode or QR to find a component',
+                    style: ObsidianTypography.sans(
+                      fontSize: 14.5,
+                      color: ObsidianColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Segmented Control: Scan | Manual Entry
+                  Container(
+                    height: 46,
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: ObsidianColors.surfacePrimary,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: ObsidianColors.outline),
+                    ),
+                    child: Row(
                       children: [
-                        Text(
-                          'Scan',
-                          style: Theme.of(context).textTheme.displayMedium,
+                        _segmentTab(
+                          label: 'Scan',
+                          icon: Icons.center_focus_weak_rounded,
+                          selected: !_isManualMode,
+                          onTap: () => _setMode(manual: false),
                         ),
-                        const SizedBox(height: 1),
-                        Text(
-                          'Point at a barcode, QR code, or enter a SKU',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                fontSize: 13,
-                                color: AppColors.textSubtitle,
-                              ),
+                        _segmentTab(
+                          label: 'Manual Entry',
+                          icon: Icons.keyboard_outlined,
+                          selected: _isManualMode,
+                          onTap: () => _setMode(manual: true),
                         ),
                       ],
                     ),
                   ),
-                  if (_scannerController != null && !_cameraHasError)
-                    IconButton(
-                      tooltip: 'Toggle torch',
-                      icon: const Icon(Icons.flash_on_rounded, size: 20),
-                      style: IconButton.styleFrom(
-                        backgroundColor: AppColors.surface,
-                        foregroundColor: AppColors.textPrimary,
-                        side: const BorderSide(color: AppColors.border, width: 1),
-                        minimumSize: const Size(40, 40),
-                      ),
-                      onPressed: () => _scannerController?.toggleTorch(),
-                    ),
-                ],
-              ),
-            ),
+                  const SizedBox(height: 14),
 
-            // Scanner Viewfinder with dark translucent scrim outside reticle
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.border, width: 1),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(17),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        const reticleSize = 220.0;
-                        final reticleRect = Rect.fromCenter(
-                          center: Offset(
-                            constraints.maxWidth / 2,
-                            constraints.maxHeight / 2,
+                  if (!_isManualMode) ...[
+                    // Camera Viewfinder Container
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(24),
+                      child: Container(
+                        height: 290,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1A1715),
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(
+                            color: ObsidianColors.outlineStrong.withValues(alpha: 0.7),
+                            width: 1,
                           ),
-                          width: reticleSize,
-                          height: reticleSize,
-                        );
-
-                        return Stack(
+                        ),
+                        child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            // Live camera or clean fallback
-                            if (!_cameraHasError && _scannerController != null)
+                            // Live Camera or Honest Unavailable State
+                            if (!_cameraHasError &&
+                                _scannerController != null &&
+                                widget.isTabActive)
                               MobileScanner(
                                 controller: _scannerController!,
                                 onDetect: (capture) {
-                                  for (final barcode in capture.barcodes) {
-                                    if (barcode.rawValue != null) {
-                                      _handleBarcode(barcode.rawValue!);
+                                  for (final b in capture.barcodes) {
+                                    if (b.rawValue != null) {
+                                      _handleBarcode(b.rawValue!);
                                       break;
                                     }
                                   }
                                 },
-                                errorBuilder: (context, error) {
-                                  return _buildFallbackCameraBox();
-                                },
+                                errorBuilder: (context, error) =>
+                                    _buildCameraUnavailable(),
                               )
                             else
-                              _buildFallbackCameraBox(),
+                              _buildCameraUnavailable(),
 
-                            // Dark translucent scrim outside reticle cutout
+                            // Subtle dark scrim outside sage reticle (beam only when camera active!)
                             IgnorePointer(
                               child: CustomPaint(
-                                painter: _ScannerScrimPainter(
-                                  cutoutRect: reticleRect,
-                                  borderRadius: 18,
+                                painter: _ScanReticlePainter(
+                                  lineProgress:
+                                      reducedMotion ? 0.5 : _scanLineController.value,
+                                  animation: _scanLineController,
+                                  animate: !reducedMotion &&
+                                      !_cameraHasError &&
+                                      widget.isTabActive,
+                                  showBeam: !_cameraHasError && widget.isTabActive,
                                 ),
                               ),
                             ),
 
-                            // Subtle target frame corners
-                            Positioned.fromRect(
-                              rect: reticleRect,
-                              child: IgnorePointer(
-                                child: CustomPaint(
-                                  painter: _ReticleCornerPainter(
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                              ),
-                            ),
-
-                            // Guide label below reticle
+                            // Torch control pill (top-left)
                             Positioned(
-                              top: reticleRect.bottom + 18,
-                              left: 0,
-                              right: 0,
-                              child: Center(
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 6,
+                              top: 12,
+                              left: 12,
+                              child: Material(
+                                color: ObsidianColors.canvas.withValues(alpha: 0.72),
+                                borderRadius: BorderRadius.circular(999),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(999),
+                                  onTap: _toggleTorch,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 7,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: _torchOn
+                                            ? ObsidianColors.sand
+                                            : ObsidianColors.outline,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          _torchOn
+                                              ? Icons.bolt_rounded
+                                              : Icons.flash_off_rounded,
+                                          size: 16,
+                                          color: _torchOn
+                                              ? ObsidianColors.sand
+                                              : ObsidianColors.textPrimary,
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          _torchOn ? 'On' : 'Off',
+                                          style: ObsidianTypography.sans(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: ObsidianColors.textPrimary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF0F172A).withValues(alpha: 0.65),
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: const Text(
-                                    'Align barcode or SKU in frame',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+
+                            // Gallery button (top-right)
+                            Positioned(
+                              top: 12,
+                              right: 12,
+                              child: Material(
+                                color: ObsidianColors.canvas.withValues(alpha: 0.72),
+                                borderRadius: BorderRadius.circular(12),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: _showGalleryNotice,
+                                  child: Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color: ObsidianColors.outline,
+                                      ),
+                                    ),
+                                    child: const Icon(
+                                      Icons.photo_library_outlined,
+                                      size: 18,
+                                      color: ObsidianColors.textPrimary,
                                     ),
                                   ),
                                 ),
                               ),
                             ),
                           ],
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            // Manual SKU Lookup (+ debug-only quick test chips)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 92),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _manualLookupController,
-                          style: AppTypography.mono(
-                            fontSize: 12.5,
-                            color: AppColors.textPrimary,
-                          ),
-                          decoration: InputDecoration(
-                            fillColor: AppColors.surface,
-                            hintText: 'Enter SKU (e.g. ESP32-32D)',
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(color: AppColors.border, width: 1),
-                            ),
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              color: AppColors.textTertiary,
-                              size: 20,
-                            ),
-                          ),
-                          onSubmitted: _handleBarcode,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        height: 46,
-                        child: ElevatedButton(
-                          onPressed: () => _handleBarcode(_manualLookupController.text),
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Instructional label pill
+                    Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: ObsidianColors.surfacePrimary,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: ObsidianColors.outlineSubtle),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.qr_code_2_rounded,
+                              size: 16,
+                              color: ObsidianColors.textSecondary,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                _isBulkMode
+                                    ? 'Bulk mode active — scans queue below'
+                                    : 'Align the barcode or QR code within the frame',
+                                style: ObsidianTypography.sans(
+                                  fontSize: 12.5,
+                                  color: ObsidianColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Primary sage CTA button
+                    SizedBox(
+                      height: 52,
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          _isProcessing = false;
+                          _lastDetectedCode = null;
+                          _syncCameraState();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              duration: Duration(milliseconds: 900),
+                              content: Text('Scanner active — point at a code.'),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.center_focus_weak_rounded, size: 20),
+                        label: const Text('Scan Component'),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Secondary actions row
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _secondaryPill(
+                            icon: Icons.keyboard_outlined,
+                            label: 'Enter SKU manually',
+                            onTap: () => _setMode(manual: true),
                           ),
-                          child: const Text('Lookup'),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _secondaryPill(
+                            icon: Icons.layers_outlined,
+                            label: _isBulkMode
+                                ? 'Bulk (${_bulkCodes.length})'
+                                : 'Bulk Scan',
+                            isActive: _isBulkMode,
+                            onTap: () => setState(() => _isBulkMode = !_isBulkMode),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    if (_isBulkMode && _bulkCodes.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: ObsidianColors.surfacePrimary,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: ObsidianColors.sageBorder),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Text(
+                                  'Bulk Queue (${_bulkCodes.length})',
+                                  style: ObsidianTypography.sans(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: ObsidianColors.sage,
+                                  ),
+                                ),
+                                const Spacer(),
+                                TextButton(
+                                  onPressed: () =>
+                                      setState(() => _bulkCodes.clear()),
+                                  child: const Text('Clear'),
+                                ),
+                              ],
+                            ),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: _bulkCodes.map((code) {
+                                final comp = inventory.getComponentBySku(code);
+                                return InputChip(
+                                  label: Text(
+                                    comp?.name ?? code,
+                                    style: ObsidianTypography.mono(
+                                      fontSize: 11,
+                                      color: ObsidianColors.textPrimary,
+                                    ),
+                                  ),
+                                  onPressed: comp != null
+                                      ? () =>
+                                          context.push('/component/${comp.id}')
+                                      : null,
+                                  onDeleted: () =>
+                                      setState(() => _bulkCodes.remove(code)),
+                                );
+                              }).toList(),
+                            ),
+                          ],
                         ),
                       ),
                     ],
-                  ),
-                  if (kDebugMode) ...[
-                    const SizedBox(height: 12),
-                    const Text(
-                      'DEBUG QUICK-TEST SKUS',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textTertiary,
-                        letterSpacing: 0.6,
+                  ] else ...[
+                    // Manual SKU Entry Mode
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: ObsidianColors.surfacePrimary,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: ObsidianColors.outline),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: _demoSkus.map((sku) {
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ActionChip(
-                              label: Text(
-                                sku,
-                                style: AppTypography.mono(fontSize: 11),
-                              ),
-                              backgroundColor: AppColors.surface,
-                              side: const BorderSide(color: AppColors.border, width: 1),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              onPressed: () {
-                                _manualLookupController.text = sku;
-                                _handleBarcode(sku);
-                              },
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Manual SKU Lookup',
+                            style: ObsidianTypography.sans(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w600,
+                              color: ObsidianColors.textPrimary,
                             ),
-                          );
-                        }).toList(),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Type a component SKU or barcode identifier to open its record.',
+                            style: ObsidianTypography.sans(
+                              fontSize: 12.5,
+                              color: ObsidianColors.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          TextField(
+                            controller: _manualController,
+                            autofocus: true,
+                            textInputAction: TextInputAction.search,
+                            style: ObsidianTypography.mono(
+                              fontSize: 14,
+                              color: ObsidianColors.textPrimary,
+                            ),
+                            decoration: const InputDecoration(
+                              hintText: 'e.g. MCU-ESP32-32D',
+                              prefixIcon: Icon(Icons.search_rounded),
+                            ),
+                            onSubmitted: (v) =>
+                                _handleBarcode(v, isManual: true),
+                          ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            height: 48,
+                            child: ElevatedButton.icon(
+                              onPressed: () => _handleBarcode(
+                                _manualController.text,
+                                isManual: true,
+                              ),
+                              icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                              label: const Text('Find Component'),
+                            ),
+                          ),
+                          if (kDebugMode) ...[
+                            const SizedBox(height: 14),
+                            Text(
+                              'QUICK-TEST INVENTORY SKUS (DEBUG)',
+                              style: ObsidianTypography.sans(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: ObsidianColors.textMuted,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: inventory.components.take(6).map((c) {
+                                return ActionChip(
+                                  label: Text(
+                                    c.sku,
+                                    style: ObsidianTypography.mono(
+                                      fontSize: 11,
+                                      color: ObsidianColors.textPrimary,
+                                    ),
+                                  ),
+                                  backgroundColor:
+                                      ObsidianColors.surfaceSecondary,
+                                  side: const BorderSide(
+                                    color: ObsidianColors.outline,
+                                  ),
+                                  onPressed: () {
+                                    _manualController.text = c.sku;
+                                    _handleBarcode(c.sku, isManual: true);
+                                  },
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ],
+
+                  const SizedBox(height: 22),
+
+                  // Recent Scans Section (live persisted history)
+                  Row(
+                    children: [
+                      Text(
+                        'Recent Scans',
+                        style: ObsidianTypography.sans(
+                          fontSize: 17.5,
+                          fontWeight: FontWeight.w600,
+                          color: ObsidianColors.textPrimary,
+                        ),
+                      ),
+                      const Spacer(),
+                      if (history.length > 3)
+                        InkWell(
+                          onTap: () =>
+                              _showAllHistorySheet(context, history, inventory),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 4,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'See All',
+                                  style: ObsidianTypography.sans(
+                                    fontSize: 13,
+                                    color: ObsidianColors.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 15,
+                                  color: ObsidianColors.textSecondary,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  if (history.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: ObsidianColors.surfacePrimary,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: ObsidianColors.outlineSubtle),
+                      ),
+                      child: Text(
+                        'No scans recorded yet. Scanned barcodes and manual SKU lookups appear here.',
+                        style: ObsidianTypography.sans(
+                          fontSize: 12.5,
+                          color: ObsidianColors.textMuted,
+                        ),
+                      ),
+                    )
+                  else
+                    for (final entry in history.take(3)) ...[
+                      _buildRecentScanRow(
+                        context,
+                        entry: entry,
+                        component: entry.componentId != null
+                            ? inventory.getComponentById(entry.componentId!)
+                            : inventory.getComponentBySku(entry.code),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                 ],
               ),
             ),
@@ -360,34 +893,265 @@ class _ScanScreenState extends State<ScanScreen> {
     );
   }
 
-  Widget _buildFallbackCameraBox() {
-    return Container(
-      color: const Color(0xFF0F172A),
+  Widget _segmentTab({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: Material(
+        color: selected ? ObsidianColors.sageTint : Colors.transparent,
+        borderRadius: BorderRadius.circular(11),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(11),
+          onTap: onTap,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(11),
+              border: selected
+                  ? Border.all(color: ObsidianColors.sageBorder, width: 1)
+                  : null,
+            ),
+            alignment: Alignment.center,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 16,
+                  color: selected
+                      ? ObsidianColors.textPrimary
+                      : ObsidianColors.textSecondary,
+                ),
+                const SizedBox(width: 7),
+                Text(
+                  label,
+                  style: ObsidianTypography.sans(
+                    fontSize: 13.5,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: selected
+                        ? ObsidianColors.textPrimary
+                        : ObsidianColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _secondaryPill({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    bool isActive = false,
+  }) {
+    return Material(
+      color: isActive ? ObsidianColors.sageTint : ObsidianColors.surfacePrimary,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Container(
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: isActive
+                  ? ObsidianColors.sageBorder
+                  : ObsidianColors.outline,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 16,
+                color: isActive
+                    ? ObsidianColors.sage
+                    : ObsidianColors.textPrimary,
+              ),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ObsidianTypography.sans(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: isActive
+                        ? ObsidianColors.sage
+                        : ObsidianColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRecentScanRow(
+    BuildContext context, {
+    required ScanHistoryEntry entry,
+    required HardwareComponent? component,
+    VoidCallback? onTapOverride,
+  }) {
+    return Material(
+      color: ObsidianColors.surfacePrimary,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTapOverride ??
+            () {
+              if (component != null) {
+                context.push('/component/${component.id}');
+              } else {
+                _manualController.text = entry.code;
+                _setMode(manual: true);
+              }
+            },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: ObsidianColors.outlineSubtle),
+          ),
+          child: Row(
+            children: [
+              if (component != null)
+                HardwareIllustration(component: component, size: 46)
+              else
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: ObsidianColors.surfaceElevated,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.qr_code_rounded,
+                    color: ObsidianColors.textMuted,
+                    size: 22,
+                  ),
+                ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      component?.name ?? entry.code,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ObsidianTypography.sans(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: ObsidianColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      entry.isManual
+                          ? '${component?.sku ?? entry.code} · Manual'
+                          : component?.sku ?? entry.code,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ObsidianTypography.mono(
+                        fontSize: 11,
+                        color: ObsidianColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (component != null) ...[
+                const SizedBox(width: 8),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      AppTypography.formatLocation(component.physicalLocation),
+                      style: ObsidianTypography.mono(
+                        fontSize: 10.5,
+                        color: ObsidianColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${component.availableQuantity} / ${component.totalQuantity} avail',
+                      style: ObsidianTypography.mono(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: component.availableQuantity > 0
+                            ? ObsidianColors.textPrimary
+                            : ObsidianColors.coral,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(width: 6),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 19,
+                color: ObsidianColors.textMuted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCameraUnavailable() {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: RadialGradient(
+          radius: 0.9,
+          colors: [
+            Color(0xFF28231F),
+            Color(0xFF171412),
+          ],
+        ),
+      ),
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
+          padding: const EdgeInsets.symmetric(horizontal: 28),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(
                 Icons.videocam_off_outlined,
-                color: Colors.white54,
-                size: 36,
+                color: ObsidianColors.textMuted,
+                size: 38,
               ),
               const SizedBox(height: 10),
-              const Text(
-                'Camera unavailable',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
+              Text(
+                'Live camera preview unavailable',
+                textAlign: TextAlign.center,
+                style: ObsidianTypography.sans(
                   fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: ObsidianColors.textPrimary,
                 ),
               ),
               const SizedBox(height: 4),
-              const Text(
-                'Use manual SKU lookup below on emulators or desktop.',
+              Text(
+                'Grant camera permission on a device, or switch to Manual Entry.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white60, fontSize: 12),
+                style: ObsidianTypography.sans(
+                  fontSize: 12,
+                  color: ObsidianColors.textSecondary,
+                ),
               ),
             ],
           ),
@@ -397,107 +1161,123 @@ class _ScanScreenState extends State<ScanScreen> {
   }
 }
 
-class _ScannerScrimPainter extends CustomPainter {
-  final Rect cutoutRect;
-  final double borderRadius;
+class _ScanReticlePainter extends CustomPainter {
+  final double lineProgress;
+  final bool animate;
+  final bool showBeam;
 
-  const _ScannerScrimPainter({
-    required this.cutoutRect,
-    required this.borderRadius,
-  });
+  _ScanReticlePainter({
+    required this.lineProgress,
+    required Listenable animation,
+    required this.animate,
+    this.showBeam = true,
+  }) : super(repaint: animate ? animation : null);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final fullPath = Path()..addRect(Offset.zero & size);
-    final holePath = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(cutoutRect, Radius.circular(borderRadius)),
-      );
-    final scrimPath = Path.combine(PathOperation.difference, fullPath, holePath);
+    final rw = size.width * 0.62;
+    final rh = size.height * 0.56;
+    final rect = Rect.fromCenter(
+      center: Offset(size.width / 2, size.height / 2),
+      width: rw,
+      height: rh,
+    );
 
+    // Subtle outer scrim
+    final scrim = Path.combine(
+      PathOperation.difference,
+      Path()..addRect(Offset.zero & size),
+      Path()..addRRect(RRect.fromRectAndRadius(rect, const Radius.circular(18))),
+    );
     canvas.drawPath(
-      scrimPath,
-      Paint()..color = const Color(0xFF0F172A).withValues(alpha: 0.56),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _ScannerScrimPainter oldDelegate) {
-    return oldDelegate.cutoutRect != cutoutRect ||
-        oldDelegate.borderRadius != borderRadius;
-  }
-}
-
-class _ReticleCornerPainter extends CustomPainter {
-  final Color color;
-
-  const _ReticleCornerPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final borderPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.35)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(18)),
-      borderPaint,
+      scrim,
+      Paint()..color = const Color(0xFF0E0C0B).withValues(alpha: 0.42),
     );
 
-    final cornerPaint = Paint()
-      ..color = color
+    // Restrained sage corner brackets
+    final paint = Paint()
+      ..color = ObsidianColors.sage
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
+      ..strokeWidth = 3.0
       ..strokeCap = StrokeCap.round;
 
-    const len = 24.0;
-    const r = 18.0;
+    const len = 26.0;
+    const r = 16.0;
 
     // Top-left
     canvas.drawPath(
       Path()
-        ..moveTo(0, len)
-        ..lineTo(0, r)
-        ..arcToPoint(const Offset(r, 0), radius: const Radius.circular(r))
-        ..lineTo(len, 0),
-      cornerPaint,
+        ..moveTo(rect.left, rect.top + len)
+        ..lineTo(rect.left, rect.top + r)
+        ..arcToPoint(Offset(rect.left + r, rect.top), radius: const Radius.circular(r))
+        ..lineTo(rect.left + len, rect.top),
+      paint,
     );
     // Top-right
     canvas.drawPath(
       Path()
-        ..moveTo(size.width - len, 0)
-        ..lineTo(size.width - r, 0)
-        ..arcToPoint(Offset(size.width, r), radius: const Radius.circular(r))
-        ..lineTo(size.width, len),
-      cornerPaint,
+        ..moveTo(rect.right - len, rect.top)
+        ..lineTo(rect.right - r, rect.top)
+        ..arcToPoint(Offset(rect.right, rect.top + r), radius: const Radius.circular(r))
+        ..lineTo(rect.right, rect.top + len),
+      paint,
     );
     // Bottom-left
     canvas.drawPath(
       Path()
-        ..moveTo(0, size.height - len)
-        ..lineTo(0, size.height - r)
-        ..arcToPoint(Offset(r, size.height), radius: const Radius.circular(r), clockwise: false)
-        ..lineTo(len, size.height),
-      cornerPaint,
+        ..moveTo(rect.left, rect.bottom - len)
+        ..lineTo(rect.left, rect.bottom - r)
+        ..arcToPoint(
+          Offset(rect.left + r, rect.bottom),
+          radius: const Radius.circular(r),
+          clockwise: false,
+        )
+        ..lineTo(rect.left + len, rect.bottom),
+      paint,
     );
     // Bottom-right
     canvas.drawPath(
       Path()
-        ..moveTo(size.width - len, size.height)
-        ..lineTo(size.width - r, size.height)
+        ..moveTo(rect.right - len, rect.bottom)
+        ..lineTo(rect.right - r, rect.bottom)
         ..arcToPoint(
-          Offset(size.width, size.height - r),
+          Offset(rect.right, rect.bottom - r),
           radius: const Radius.circular(r),
           clockwise: false,
         )
-        ..lineTo(size.width, size.height - len),
-      cornerPaint,
+        ..lineTo(rect.right, rect.bottom - len),
+      paint,
+    );
+
+    // Lightweight sage horizontal scan beam (hidden when camera unavailable)
+    if (!showBeam) return;
+    final ly = rect.top + 18 + (rect.height - 36) * lineProgress;
+    final beam = Rect.fromLTWH(rect.left - 8, ly - 10, rect.width + 16, 20);
+    canvas.drawRect(
+      beam,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            ObsidianColors.sage.withValues(alpha: 0.0),
+            ObsidianColors.sage.withValues(alpha: 0.25),
+            ObsidianColors.sage.withValues(alpha: 0.0),
+          ],
+        ).createShader(beam),
+    );
+    canvas.drawLine(
+      Offset(rect.left - 4, ly),
+      Offset(rect.right + 4, ly),
+      Paint()
+        ..color = ObsidianColors.sageBright.withValues(alpha: 0.85)
+        ..strokeWidth = 1.6,
     );
   }
 
   @override
-  bool shouldRepaint(covariant _ReticleCornerPainter oldDelegate) {
-    return oldDelegate.color != color;
-  }
+  bool shouldRepaint(covariant _ScanReticlePainter old) =>
+      old.lineProgress != lineProgress ||
+      old.animate != animate ||
+      old.showBeam != showBeam;
 }

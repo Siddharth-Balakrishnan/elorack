@@ -3,16 +3,28 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../core/constants/app_colors.dart';
+import '../../core/assets/hardware_asset_resolver.dart';
+import '../../core/assets/hardware_illustration.dart';
 import '../../core/constants/app_typography.dart';
+import '../../core/theme/obsidian_colors.dart';
+import '../../core/theme/obsidian_tokens.dart';
+import '../../core/theme/obsidian_typography.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../core/widgets/organic_surface.dart';
+import '../../core/widgets/stock_indicator.dart';
+import '../../core/widgets/studio_background.dart';
+import '../../core/widgets/studio_doodles.dart';
+import '../../core/widgets/studio_header.dart';
+import '../../features/vault/widgets/annotation_editor_sheet.dart';
 import '../../models/hardware_component.dart';
+import '../../models/workbench_layout.dart';
 import '../../providers/inventory_provider.dart';
-import '../../widgets/glass_background.dart';
-import '../../widgets/glass_card.dart';
-import '../../widgets/status_badge.dart';
+import '../../providers/project_provider.dart';
+import '../../providers/settings_provider.dart';
+import '../../providers/workbench_provider.dart';
+import '../../widgets/return_part_sheet.dart';
 
-class ComponentDetailsScreen extends StatelessWidget {
+class ComponentDetailsScreen extends StatefulWidget {
   final String componentId;
 
   const ComponentDetailsScreen({
@@ -20,26 +32,169 @@ class ComponentDetailsScreen extends StatelessWidget {
     required this.componentId,
   });
 
-  Future<void> _launchUrl(BuildContext context, String urlString) async {
+  @override
+  State<ComponentDetailsScreen> createState() => _ComponentDetailsScreenState();
+}
+
+class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
+  int _selectedTab = 0; // 0: Overview, 1: Specs, 2: Usage, 3: History
+  String? _hydratedForId;
+  int _draftQty = 0;
+  final _notesController = TextEditingController();
+  final _tagInputController = TextEditingController();
+  late List<String> _draftTags = [];
+
+  @override
+  void dispose() {
+    _notesController.dispose();
+    _tagInputController.dispose();
+    super.dispose();
+  }
+
+  void _hydrateDraft(HardwareComponent comp) {
+    if (_hydratedForId == comp.id) return;
+    _hydratedForId = comp.id;
+    _draftQty = comp.totalQuantity;
+    _notesController.text = comp.notes ?? '';
+    _draftTags = List<String>.from(comp.tags);
+  }
+
+  Future<void> _launchUrl(String urlString) async {
     final uri = Uri.tryParse(urlString);
     if (uri != null && await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } else {
-      if (context.mounted) {
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: ObsidianColors.coralTint,
+          content: Text('Could not open URL: $urlString'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _saveOverview(HardwareComponent comp) async {
+    if (_draftQty < comp.inUseQuantity) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: ObsidianColors.coralTint,
+          content: Text(
+            'Quantity cannot be below ${comp.inUseQuantity} unit(s) currently in use.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    try {
+      final updated = comp.copyWith(
+        totalQuantity: _draftQty,
+        tags: _draftTags,
+        notes: _notesController.text.trim().isNotEmpty
+            ? _notesController.text.trim()
+            : null,
+      );
+      await context.read<InventoryProvider>().updateComponent(updated);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Component updated.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not open URL: $urlString'),
-            backgroundColor: AppColors.danger,
+            backgroundColor: ObsidianColors.coralTint,
+            content: Text(e.toString().replaceAll('Exception: ', '')),
           ),
         );
       }
     }
   }
 
-  void _showRestockDialog(BuildContext context, HardwareComponent comp) {
-    final qtyController = TextEditingController(text: '5');
-    final noteController = TextEditingController();
+  Future<void> _promptTypeQuantity(HardwareComponent comp) async {
+    final ctrl = TextEditingController(text: '$_draftQty');
+    final parsed = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Set Total Quantity'),
+        content: TextField(
+          controller: ctrl,
+          keyboardType: TextInputType.number,
+          autofocus: true,
+          style: ObsidianTypography.mono(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: ObsidianColors.textPrimary,
+          ),
+          decoration: InputDecoration(
+            labelText: 'Physical count (min ${comp.inUseQuantity} in use)',
+          ),
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final v = int.tryParse(ctrl.text.trim());
+              if (v != null && v >= comp.inUseQuantity) {
+                Navigator.pop(ctx, v);
+              }
+            },
+            child: const Text('Set'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (parsed != null && mounted) {
+      setState(() => _draftQty = parsed);
+    }
+  }
 
+  void _promptAddTag() {
+    _tagInputController.clear();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add Tag'),
+        content: TextField(
+          controller: _tagInputController,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'e.g. Wi-Fi, 3.3V'),
+          onSubmitted: (v) {
+            final t = v.trim();
+            if (t.isNotEmpty && !_draftTags.contains(t)) {
+              setState(() => _draftTags.add(t));
+            }
+            Navigator.pop(ctx);
+          },
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final t = _tagInputController.text.trim();
+              if (t.isNotEmpty && !_draftTags.contains(t)) {
+                setState(() => _draftTags.add(t));
+              }
+              Navigator.pop(ctx);
+            },
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showRestockDialog(HardwareComponent comp) {
+    final qtyCtrl = TextEditingController(text: '5');
+    final noteCtrl = TextEditingController();
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -49,21 +204,19 @@ class ComponentDetailsScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Adding inventory for ${comp.name}'),
-            const SizedBox(height: 14),
-            TextField(
-              controller: qtyController,
-              keyboardType: TextInputType.number,
-              autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Quantity to Add',
-              ),
-            ),
             const SizedBox(height: 12),
             TextField(
-              controller: noteController,
+              controller: qtyCtrl,
+              keyboardType: TextInputType.number,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Quantity to Add'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: noteCtrl,
               decoration: const InputDecoration(
                 labelText: 'Note (Optional)',
-                hintText: 'e.g. Supplier replenishment',
+                hintText: 'e.g. Shipment received',
               ),
             ),
           ],
@@ -71,74 +224,60 @@ class ComponentDetailsScreen extends StatelessWidget {
         actions: [
           OutlinedButton(
             onPressed: () => Navigator.pop(ctx),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            ),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () async {
-              final qty = int.tryParse(qtyController.text.trim()) ?? 0;
+              final qty = int.tryParse(qtyCtrl.text.trim()) ?? 0;
               if (qty > 0) {
                 await context.read<InventoryProvider>().restockComponent(
-                  comp.id,
-                  qty,
-                  note: noteController.text.trim().isNotEmpty
-                      ? noteController.text.trim()
-                      : null,
-                );
-                if (ctx.mounted) {
-                  Navigator.pop(ctx);
+                      comp.id,
+                      qty,
+                      note: noteCtrl.text.trim().isNotEmpty
+                          ? noteCtrl.text.trim()
+                          : null,
+                    );
+                setState(() => _draftQty = comp.totalQuantity + qty);
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text('Restocked ${AppTypography.units(qty)}.')),
                   );
                 }
               }
             },
-            style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            ),
-            child: const Text('Confirm Restock'),
+            child: const Text('Confirm'),
           ),
         ],
       ),
     );
   }
 
-  void _showAuditDialog(BuildContext context, HardwareComponent comp) {
-    final qtyController = TextEditingController(text: '${comp.totalQuantity}');
-    final noteController = TextEditingController();
-
+  void _showAuditDialog(HardwareComponent comp) {
+    final qtyCtrl = TextEditingController(text: '${comp.totalQuantity}');
+    final noteCtrl = TextEditingController();
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Log Audit Count'),
+        title: const Text('Log Physical Audit'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Counted physical units for ${comp.name}.\nCurrently in use: ${comp.inUseQuantity}',
-              style: AppTypography.tabular(
-                fontSize: 13,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: qtyController,
-              keyboardType: TextInputType.number,
-              autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Actual Total Physical Count',
-              ),
-            ),
+            Text('Currently in use: ${comp.inUseQuantity}'),
             const SizedBox(height: 12),
             TextField(
-              controller: noteController,
+              controller: qtyCtrl,
+              keyboardType: TextInputType.number,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Actual Total Count'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: noteCtrl,
               decoration: const InputDecoration(
                 labelText: 'Audit Note',
-                hintText: 'e.g. Periodic bin count',
+                hintText: 'e.g. Bin reconciliation',
               ),
             ),
           ],
@@ -146,44 +285,38 @@ class ComponentDetailsScreen extends StatelessWidget {
         actions: [
           OutlinedButton(
             onPressed: () => Navigator.pop(ctx),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            ),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () async {
-              final newTotal = int.tryParse(qtyController.text.trim());
-              if (newTotal != null) {
-                try {
-                  await context.read<InventoryProvider>().auditComponent(
-                    comp.id,
-                    newTotal,
-                    note: noteController.text.trim().isNotEmpty
-                        ? noteController.text.trim()
-                        : null,
+              final v = int.tryParse(qtyCtrl.text.trim());
+              if (v == null) return;
+              try {
+                await context.read<InventoryProvider>().auditComponent(
+                      comp.id,
+                      v,
+                      note: noteCtrl.text.trim().isNotEmpty
+                          ? noteCtrl.text.trim()
+                          : null,
+                    );
+                setState(() => _draftQty = v);
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Audit adjustment saved.')),
                   );
-                  if (ctx.mounted) {
-                    Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Inventory audit logged.')),
-                    );
-                  }
-                } catch (e) {
-                  if (ctx.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        backgroundColor: AppColors.danger,
-                        content: Text(e.toString().replaceAll('Exception: ', '')),
-                      ),
-                    );
-                  }
+                }
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      backgroundColor: ObsidianColors.coralTint,
+                      content: Text(e.toString().replaceAll('Exception: ', '')),
+                    ),
+                  );
                 }
               }
             },
-            style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            ),
             child: const Text('Save Audit'),
           ),
         ],
@@ -191,37 +324,29 @@ class ComponentDetailsScreen extends StatelessWidget {
     );
   }
 
-  void _showDeleteDialog(BuildContext context, HardwareComponent comp) {
+  void _showDeleteDialog(HardwareComponent comp) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete Component'),
-        content: Text('Are you sure you want to delete ${comp.name} from EloRack?'),
+        content: Text('Delete "${comp.name}" from EloRack? This cannot be undone.'),
         actions: [
           OutlinedButton(
             onPressed: () => Navigator.pop(ctx),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            ),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () async {
               try {
                 await context.read<InventoryProvider>().deleteComponent(comp.id);
-                if (ctx.mounted) {
-                  Navigator.pop(ctx);
-                  context.pop();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Deleted ${comp.name}.')),
-                  );
-                }
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) context.pop();
               } catch (e) {
-                if (ctx.mounted) {
-                  Navigator.pop(ctx);
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      backgroundColor: AppColors.danger,
+                      backgroundColor: ObsidianColors.coralTint,
                       content: Text(e.toString().replaceAll('Exception: ', '')),
                     ),
                   );
@@ -229,8 +354,8 @@ class ComponentDetailsScreen extends StatelessWidget {
               }
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.danger,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              backgroundColor: ObsidianColors.coralTint,
+              foregroundColor: ObsidianColors.coral,
             ),
             child: const Text('Delete'),
           ),
@@ -242,527 +367,1151 @@ class ComponentDetailsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inventory = context.watch<InventoryProvider>();
-    final comp = inventory.getComponentById(componentId);
+    final projectProvider = context.watch<ProjectProvider>();
+    final settings = context.watch<SettingsProvider>();
+    final workbench = context.watch<WorkbenchProvider>();
+    final comp = inventory.getComponentById(widget.componentId);
 
     if (comp == null) {
       return Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: AppBar(title: const Text('Component Details')),
-        body: const Center(child: Text('Component not found')),
-      );
-    }
-
-    final transactions = inventory.getTransactionsForComponent(comp.id);
-    final loc = AppTypography.formatLocation(comp.physicalLocation);
-
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Component Details'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.pop(),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.edit_outlined),
-            tooltip: 'Edit Component',
-            onPressed: () => context.push('/component/${comp.id}/edit'),
-          ),
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert_rounded),
-            onSelected: (val) {
-              switch (val) {
-                case 'restock':
-                  _showRestockDialog(context, comp);
-                  break;
-                case 'audit':
-                  _showAuditDialog(context, comp);
-                  break;
-                case 'delete':
-                  _showDeleteDialog(context, comp);
-                  break;
-              }
-            },
-            itemBuilder: (ctx) => const [
-              PopupMenuItem(
-                value: 'restock',
-                child: Row(
-                  children: [
-                    Icon(Icons.add_shopping_cart_rounded, size: 17, color: AppColors.success),
-                    SizedBox(width: 10),
-                    Text('Restock'),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: 'audit',
-                child: Row(
-                  children: [
-                    Icon(Icons.fact_check_outlined, size: 17, color: AppColors.primary),
-                    SizedBox(width: 10),
-                    Text('Log Audit'),
-                  ],
-                ),
-              ),
-              PopupMenuDivider(),
-              PopupMenuItem(
-                value: 'delete',
-                child: Row(
-                  children: [
-                    Icon(Icons.delete_outline_rounded, size: 17, color: AppColors.danger),
-                    SizedBox(width: 10),
-                    Text('Delete Component', style: TextStyle(color: AppColors.danger)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-      body: GlassBackground(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
-          children: [
-            // Summary Card (flattened dividers, no nested stat box)
-            GlassCard(
-              borderRadius: 16,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: comp.category.badgeBg,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          comp.category.icon,
-                          color: comp.category.color,
-                          size: 22,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Text(
-                                  comp.category.label.toUpperCase(),
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                    color: comp.category.color,
-                                    letterSpacing: 0.6,
-                                  ),
-                                ),
-                                const Spacer(),
-                                StatusBadge.stock(
-                                  availableQuantity: comp.availableQuantity,
-                                  lowStockThreshold: comp.lowStockThreshold,
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              comp.name,
-                              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                            ),
-                            if (comp.subtitle.isNotEmpty) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                comp.subtitle,
-                                style: Theme.of(context).textTheme.bodyMedium,
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  // Compact monospace bin + SKU line
-                  Text(
-                    '$loc · ${comp.sku}',
-                    style: AppTypography.mono(fontSize: 12),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 14),
-                  const Divider(height: 1),
-                  const SizedBox(height: 12),
-                  // 3-column Total | In Use | Available strip
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildStatCol('TOTAL', '${comp.totalQuantity}', AppColors.textPrimary),
-                      ),
-                      Container(width: 1, height: 28, color: AppColors.border),
-                      Expanded(
-                        child: _buildStatCol('IN USE', '${comp.inUseQuantity}', AppColors.primary),
-                      ),
-                      Container(width: 1, height: 28, color: AppColors.border),
-                      Expanded(
-                        child: _buildStatCol(
-                          'AVAILABLE',
-                          '${comp.availableQuantity}',
-                          comp.availableQuantity > 0 ? AppColors.successDark : AppColors.danger,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (comp.isProcurementTracked) ...[
-                    const SizedBox(height: 12),
-                    const Divider(height: 1),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Vendor: ${comp.vendor?.isNotEmpty == true ? comp.vendor : 'Direct'}',
-                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                        ),
-                        Text(
-                          CurrencyFormatter.format(comp.unitPrice),
-                          style: AppTypography.tabular(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary,
-                          ).copyWith(
-                            fontFamilyFallback: const ['Roboto', 'Noto Sans', 'sans-serif'],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Inline Action Buttons
-            Row(
+        backgroundColor: ObsidianColors.canvas,
+        body: StudioBackground(
+          child: SafeArea(
+            child: Column(
               children: [
-                Expanded(
-                  flex: 3,
-                  child: ElevatedButton.icon(
-                    onPressed: comp.availableQuantity > 0
-                        ? () => context.push('/checkout?componentId=${comp.id}')
-                        : null,
-                    icon: const Icon(Icons.output_rounded, size: 17),
-                    label: const Text('Checkout Part'),
-                  ),
+                const StudioHeader(showHatch: true, showActions: false),
+                StudioSubHeader(
+                  title: 'Component Details',
+                  onBack: () => context.pop(),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: OutlinedButton.icon(
-                    onPressed: () => _showRestockDialog(context, comp),
-                    icon: const Icon(Icons.add_rounded, size: 17),
-                    label: const Text('Restock'),
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: AppColors.surface,
-                      side: const BorderSide(color: AppColors.border, width: 1),
-                    ),
-                  ),
+                const Expanded(
+                  child: Center(child: Text('Component not found')),
                 ),
               ],
             ),
-            const SizedBox(height: 20),
+          ),
+        ),
+      );
+    }
 
-            // Technical Specifications
-            Text(
-              'Technical Specifications',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            if (comp.specs.isEmpty)
-              const GlassCard(
-                borderRadius: 14,
-                padding: EdgeInsets.all(14),
-                child: Text(
-                  'No technical specifications added yet.',
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                ),
-              )
-            else
-              GlassCard(
-                borderRadius: 14,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                child: Column(
-                  children: [
-                    for (int i = 0; i < comp.specs.entries.length; i++) ...[
-                      if (i > 0) const Divider(height: 1),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                comp.specs.entries.elementAt(i).key,
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 3,
-                              child: Text(
-                                comp.specs.entries.elementAt(i).value,
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+    _hydrateDraft(comp);
+    final resolvedAsset = HardwareAssetResolver.resolve(comp);
+    final warnings = workbench
+        .annotationsForComponent(comp.id)
+        .where((a) => a.type == AnnotationType.warningSticker)
+        .toList();
+
+    return Scaffold(
+      backgroundColor: ObsidianColors.canvas,
+      body: StudioBackground(
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              const StudioHeader(showHatch: true, showActions: false),
+              StudioSubHeader(
+                title: 'Component Details',
+                subtitle: 'View, edit and manage this component',
+                onBack: () => context.pop(),
+                trailing: PopupMenuButton<String>(
+                  icon: Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: ObsidianColors.surfaceSecondary,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: ObsidianColors.outline),
+                    ),
+                    child: const Icon(
+                      Icons.more_horiz_rounded,
+                      color: ObsidianColors.textPrimary,
+                      size: 20,
+                    ),
+                  ),
+                  onSelected: (val) {
+                    switch (val) {
+                      case 'edit':
+                        context.push('/component/${comp.id}/edit');
+                        break;
+                      case 'checkout':
+                        context.push('/checkout?componentId=${comp.id}');
+                        break;
+                      case 'restock':
+                        _showRestockDialog(comp);
+                        break;
+                      case 'audit':
+                        _showAuditDialog(comp);
+                        break;
+                      case 'vault':
+                        context
+                            .read<WorkbenchProvider>()
+                            .requestFocusComponent(comp.id);
+                        context.go('/');
+                        break;
+                      case 'note':
+                        AnnotationEditorSheet.show(
+                          context,
+                          initialAttachType: AnnotationAttachmentType.component,
+                          initialAttachId: comp.id,
+                        );
+                        break;
+                      case 'delete':
+                        _showDeleteDialog(comp);
+                        break;
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: 'edit', child: Text('Full Edit Form')),
+                    if (comp.availableQuantity > 0)
+                      const PopupMenuItem(
+                        value: 'checkout',
+                        child: Text('Checkout to Project'),
                       ),
-                    ],
+                    const PopupMenuItem(value: 'restock', child: Text('Restock')),
+                    const PopupMenuItem(value: 'audit', child: Text('Log Audit')),
+                    const PopupMenuItem(
+                      value: 'vault',
+                      child: Text('Locate on Vault'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'note',
+                      child: Text('Add Warning / Note'),
+                    ),
+                    const PopupMenuDivider(),
+                    const PopupMenuItem(
+                      value: 'delete',
+                      child: Text(
+                        'Delete Component',
+                        style: TextStyle(color: ObsidianColors.coral),
+                      ),
+                    ),
                   ],
                 ),
               ),
-            const SizedBox(height: 20),
 
-            // Documentation Links
-            Text(
-              'Documentation',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            if ((comp.datasheetUrl == null || comp.datasheetUrl!.isEmpty) &&
-                (comp.pinoutUrl == null || comp.pinoutUrl!.isEmpty))
-              const GlassCard(
-                borderRadius: 14,
-                padding: EdgeInsets.all(14),
-                child: Text(
-                  'No external documentation links configured.',
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                ),
-              )
-            else ...[
-              if (comp.datasheetUrl != null && comp.datasheetUrl!.isNotEmpty)
-                GlassCard.tile(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  onTap: () => _launchUrl(context, comp.datasheetUrl!),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryLight,
-                          borderRadius: BorderRadius.circular(9),
-                        ),
-                        child: const Icon(
-                          Icons.picture_as_pdf_outlined,
-                          color: AppColors.primary,
-                          size: 18,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(
+                    ObsidianTokens.pagePaddingH,
+                    6,
+                    ObsidianTokens.pagePaddingH,
+                    32,
+                  ),
+                  children: [
+                    // Hardware Hero Section (responsive on compact screens)
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final isNarrow = constraints.maxWidth < 330;
+                        final illustrationBlock = Stack(
+                          clipBehavior: Clip.none,
+                          alignment: Alignment.center,
                           children: [
-                            Text(
-                              'Datasheet (PDF / Web)',
-                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                            SizedBox(
+                              width: isNarrow ? 210 : 178,
+                              height: isNarrow ? 190 : 210,
+                              child: OrganicSurface(
+                                variant: 3,
+                                color: ObsidianColors.heroBlob,
+                                waveAmplitude: 12,
+                                cornerRadius: 68,
+                                padding: const EdgeInsets.all(14),
+                                child: Center(
+                                  child: HardwareIllustration(
+                                    component: comp,
+                                    size: isNarrow ? 156 : 152,
+                                  ),
+                                ),
+                              ),
                             ),
-                            Text(
-                              'Open manufacturer technical documentation',
-                              style: TextStyle(fontSize: 11.5, color: AppColors.textSubtitle),
+                            const Positioned(
+                              top: 6,
+                              left: 8,
+                              child: SparkStrokes(size: 20, rotation: -0.6),
+                            ),
+                            const Positioned(
+                              bottom: 10,
+                              right: 8,
+                              child: SparkStrokes(size: 20, rotation: 2.2),
                             ),
                           ],
-                        ),
-                      ),
-                      const Icon(Icons.open_in_new_rounded, size: 17, color: AppColors.textTertiary),
-                    ],
-                  ),
-                ),
-              if (comp.pinoutUrl != null && comp.pinoutUrl!.isNotEmpty)
-                GlassCard.tile(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  onTap: () => _launchUrl(context, comp.pinoutUrl!),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: AppColors.warningBadge,
-                          borderRadius: BorderRadius.circular(9),
-                        ),
-                        child: const Icon(
-                          Icons.account_tree_outlined,
-                          color: AppColors.warningDark,
-                          size: 18,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Column(
+                        );
+
+                        final metaBlock = Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Pinout & Reference Diagram',
-                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: ObsidianColors.sagePill,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    comp.category.shortLabel,
+                                    style: ObsidianTypography.sans(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: ObsidianColors.textInverse,
+                                    ),
+                                  ),
+                                ),
+                                const Spacer(),
+                                if (warnings.isNotEmpty)
+                                  GestureDetector(
+                                    onTap: () => AnnotationEditorSheet.show(
+                                      context,
+                                      existing: warnings.first,
+                                    ),
+                                    child: WarningStickerBadge(
+                                      text: warnings.first.text,
+                                      rotation: -0.11,
+                                    ),
+                                  ),
+                              ],
                             ),
+                            const SizedBox(height: 10),
                             Text(
-                              'View hardware GPIO and wiring pinout',
-                              style: TextStyle(fontSize: 11.5, color: AppColors.textSubtitle),
+                              comp.name,
+                              style: ObsidianTypography.sans(
+                                fontSize: 25,
+                                fontWeight: FontWeight.w700,
+                                color: ObsidianColors.textPrimary,
+                                letterSpacing: -0.6,
+                                height: 1.06,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              comp.sku,
+                              style: ObsidianTypography.mono(
+                                fontSize: 12.5,
+                                color: ObsidianColors.textMuted,
+                              ),
+                            ),
+                            if (comp.subtitle.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                comp.subtitle,
+                                style: ObsidianTypography.sans(
+                                  fontSize: 12.5,
+                                  color: ObsidianColors.textSecondary,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 12),
+                            RichText(
+                              text: TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: '${comp.availableQuantity} ',
+                                    style: ObsidianTypography.mono(
+                                      fontSize: 19,
+                                      fontWeight: FontWeight.w700,
+                                      color: comp.isOutOfStock
+                                          ? ObsidianColors.coral
+                                          : ObsidianColors.sage,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: 'of ${comp.totalQuantity} available',
+                                    style: ObsidianTypography.sans(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w500,
+                                      color: ObsidianColors.textPrimary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.location_on_outlined,
+                                  size: 15,
+                                  color: ObsidianColors.textSecondary,
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    AppTypography.formatLocation(
+                                        comp.physicalLocation),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: ObsidianTypography.mono(
+                                      fontSize: 12,
+                                      color: ObsidianColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 9),
+                            SegmentedStockBar(
+                              available: comp.availableQuantity,
+                              total: comp.totalQuantity,
+                              segments: 8,
+                              segmentWidth: 16,
+                              segmentHeight: 6,
+                              gap: 4,
+                              isLowStock: comp.isLowStock,
+                              isOutOfStock: comp.isOutOfStock,
                             ),
                           ],
-                        ),
-                      ),
-                      const Icon(Icons.open_in_new_rounded, size: 17, color: AppColors.textTertiary),
-                    ],
-                  ),
-                ),
-            ],
-            const SizedBox(height: 20),
+                        );
 
-            // Stock History Timeline
-            Text(
-              'Stock History',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            if (transactions.isEmpty)
-              const GlassCard(
-                borderRadius: 14,
-                padding: EdgeInsets.all(14),
-                child: Text(
-                  'No stock transactions recorded yet.',
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                ),
-              )
-            else
-              GlassCard(
-                borderRadius: 14,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: transactions.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (ctx, idx) {
-                    final tx = transactions[idx];
-                    final dateStr = DateFormat('MMM d, y · h:mm a').format(tx.timestamp);
-                    final isPositive = tx.quantityDelta > 0;
+                        if (isNarrow) {
+                          return Column(
+                            children: [
+                              illustrationBlock,
+                              const SizedBox(height: 16),
+                              metaBlock,
+                            ],
+                          );
+                        }
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            illustrationBlock,
+                            const SizedBox(width: 14),
+                            Expanded(child: metaBlock),
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 22),
 
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
+                    // Shared 4-tab bar: Overview | Specs | Usage | History
+                    Row(
+                      children: [
+                        Expanded(child: _tabPill(0, 'Overview', Icons.info_outline_rounded)),
+                        Expanded(child: _tabPill(1, 'Specs', Icons.memory_rounded)),
+                        Expanded(child: _tabPill(2, 'Usage', Icons.hub_outlined)),
+                        Expanded(child: _tabPill(3, 'History', Icons.history_rounded)),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Tab Body
+                    switch (_selectedTab) {
+                      0 => _buildOverviewTab(comp, settings),
+                      1 => _buildSpecsTab(comp),
+                      2 => _buildUsageTab(comp, projectProvider),
+                      _ => _buildHistoryTab(comp, inventory),
+                    },
+
+                    const SizedBox(height: 24),
+
+                    // Taped Torn-Paper Illustration Credits card (honest registry source!)
+                    TapedPaperCard(
+                      onTap: () => context.push('/settings/credits'),
                       child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Container(
-                            padding: const EdgeInsets.all(7),
+                            width: 34,
+                            height: 34,
                             decoration: BoxDecoration(
-                              color: tx.type.color.withValues(alpha: 0.10),
-                              borderRadius: BorderRadius.circular(9),
+                              color: ObsidianColors.surfacePrimary
+                                  .withValues(alpha: 0.65),
+                              borderRadius: BorderRadius.circular(10),
                             ),
-                            child: Icon(tx.type.icon, color: tx.type.color, size: 16),
+                            child: const Icon(
+                              Icons.image_outlined,
+                              size: 19,
+                              color: ObsidianColors.textPrimary,
+                            ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Text(
-                                      tx.type.label,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 13,
-                                        color: AppColors.textPrimary,
-                                      ),
-                                    ),
-                                    Text(
-                                      isPositive ? '+${tx.quantityDelta}' : '${tx.quantityDelta}',
-                                      style: AppTypography.tabular(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 13.5,
-                                        color: isPositive ? AppColors.successDark : AppColors.danger,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                if (tx.projectName != null)
-                                  Text(
-                                    'Project: ${tx.projectName}',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w500,
-                                      color: AppColors.primary,
-                                    ),
-                                  ),
-                                if (tx.note != null && tx.note!.isNotEmpty)
-                                  Text(
-                                    tx.note!,
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                const SizedBox(height: 1),
                                 Text(
-                                  dateStr,
-                                  style: const TextStyle(
-                                    fontSize: 10.5,
-                                    color: AppColors.textTertiary,
+                                  'Illustration credits',
+                                  style: ObsidianTypography.sans(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: ObsidianColors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${resolvedAsset.source.name} — ${resolvedAsset.source.author}',
+                                  style: ObsidianTypography.sans(
+                                    fontSize: 12,
+                                    color: ObsidianColors.textSecondary,
+                                  ),
+                                ),
+                                Text(
+                                  '${resolvedAsset.source.licenseId} · ${resolvedAsset.tier.name}',
+                                  style: ObsidianTypography.mono(
+                                    fontSize: 11,
+                                    color: ObsidianColors.textMuted,
                                   ),
                                 ),
                               ],
                             ),
                           ),
+                          const Icon(
+                            Icons.open_in_new_rounded,
+                            size: 19,
+                            color: ObsidianColors.textSecondary,
+                          ),
                         ],
                       ),
-                    );
-                  },
+                    ),
+                    const SizedBox(height: 18),
+
+                    // Maker Personality Footer
+                    SizedBox(
+                      height: 76,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        alignment: Alignment.center,
+                        children: const [
+                          Positioned(
+                            left: -12,
+                            bottom: -14,
+                            child: CoffeeRingMark(size: 80, opacity: 0.44),
+                          ),
+                          MakerEasterEggText(
+                            text: '0 magic smoke ♡',
+                            rotation: -0.07,
+                            fontSize: 20,
+                          ),
+                          Positioned(
+                            right: 2,
+                            bottom: -10,
+                            child: SmilingChipDoodle(size: 56, rotation: 0.24),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildStatCol(String label, String value, Color color) {
-    return Column(
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 9.5,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textTertiary,
-            letterSpacing: 0.5,
+  Widget _tabPill(int index, String label, IconData icon) {
+    final selected = _selectedTab == index;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Material(
+        color: selected ? ObsidianColors.sageTint : Colors.transparent,
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: () => setState(() => _selectedTab = index),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: selected ? ObsidianColors.sageBorder : Colors.transparent,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 14.5,
+                  color: selected
+                      ? ObsidianColors.textPrimary
+                      : ObsidianColors.textSecondary,
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ObsidianTypography.sans(
+                      fontSize: 12.2,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: selected
+                          ? ObsidianColors.textPrimary
+                          : ObsidianColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: AppTypography.tabular(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: color,
+      ),
+    );
+  }
+
+  Widget _buildOverviewTab(HardwareComponent comp, SettingsProvider settings) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Quantity Row
+        _rowContainer(
+          icon: Icons.view_in_ar_outlined,
+          label: 'Quantity',
+          trailing: Container(
+            decoration: BoxDecoration(
+              color: ObsidianColors.surfaceSecondary,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: ObsidianColors.outline),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  onPressed: _draftQty > comp.inUseQuantity
+                      ? () => setState(() => _draftQty--)
+                      : null,
+                  icon: const Icon(Icons.remove_rounded, size: 18),
+                  constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                ),
+                GestureDetector(
+                  onTap: () => _promptTypeQuantity(comp),
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    alignment: Alignment.center,
+                    child: Text(
+                      '$_draftQty',
+                      style: ObsidianTypography.mono(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: ObsidianColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => setState(() => _draftQty++),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                ),
+              ],
+            ),
           ),
+        ),
+        const SizedBox(height: 10),
+
+        // Location Row
+        _rowContainer(
+          icon: Icons.location_on_outlined,
+          label: 'Location',
+          trailing: InkWell(
+            onTap: () => context.push('/component/${comp.id}/edit'),
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: ObsidianColors.surfaceSecondary,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: ObsidianColors.outline),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    AppTypography.formatLocation(comp.physicalLocation),
+                    style: ObsidianTypography.mono(
+                      fontSize: 12.5,
+                      color: ObsidianColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 18,
+                    color: ObsidianColors.textSecondary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        // Tags Row
+        _rowContainer(
+          icon: Icons.sell_outlined,
+          label: 'Tags',
+          expandTrailing: true,
+          trailing: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final tag in _draftTags)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: ObsidianColors.surfaceSecondary,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: ObsidianColors.outline),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        tag,
+                        style: ObsidianTypography.sans(
+                          fontSize: 12,
+                          color: ObsidianColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      GestureDetector(
+                        onTap: () => setState(() => _draftTags.remove(tag)),
+                        child: const Icon(
+                          Icons.close_rounded,
+                          size: 13,
+                          color: ObsidianColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              InkWell(
+                onTap: _promptAddTag,
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: ObsidianColors.surfaceSecondary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: ObsidianColors.outline),
+                  ),
+                  child: const Icon(
+                    Icons.add_rounded,
+                    size: 16,
+                    color: ObsidianColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        // Notes Row
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: ObsidianColors.surfacePrimary,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: ObsidianColors.outlineSubtle),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 4),
+                child: Icon(
+                  Icons.notes_rounded,
+                  size: 19,
+                  color: ObsidianColors.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Padding(
+                padding: EdgeInsets.only(top: 4),
+                child: Text(
+                  'Notes',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: ObsidianColors.textPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: TextField(
+                  controller: _notesController,
+                  maxLines: 3,
+                  minLines: 2,
+                  style: ObsidianTypography.sans(
+                    fontSize: 13,
+                    color: ObsidianColors.textPrimary,
+                  ),
+                  decoration: const InputDecoration(
+                    hintText: 'Add workbench notes or reminders...',
+                    fillColor: ObsidianColors.surfaceSecondary,
+                    contentPadding: EdgeInsets.all(10),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        if (comp.isProcurementTracked) ...[
+          const SizedBox(height: 10),
+          _rowContainer(
+            icon: Icons.receipt_long_outlined,
+            label: comp.vendor?.isNotEmpty == true ? comp.vendor! : 'Procurement',
+            trailing: Text(
+              CurrencyFormatter.format(
+                comp.unitPrice,
+                symbol: settings.currencySymbol,
+              ),
+              style: ObsidianTypography.mono(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: ObsidianColors.sand,
+              ),
+            ),
+          ),
+        ],
+
+        const SizedBox(height: 16),
+
+        // Primary Save CTA matching reference
+        SizedBox(
+          height: 52,
+          child: ElevatedButton.icon(
+            onPressed: () => _saveOverview(comp),
+            icon: const Icon(Icons.check_rounded, size: 22),
+            label: const Text('Update component'),
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        // Preserved operational inventory workflows: Checkout & Restock
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: comp.availableQuantity > 0
+                    ? () => context.push('/checkout?componentId=${comp.id}')
+                    : null,
+                icon: const Icon(Icons.output_rounded, size: 17),
+                label: const Text('Checkout Part'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => _showRestockDialog(comp),
+                icon: const Icon(Icons.add_rounded, size: 17),
+                label: const Text('Restock'),
+              ),
+            ),
+          ],
         ),
       ],
+    );
+  }
+
+  Widget _buildSpecsTab(HardwareComponent comp) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (comp.specs.isEmpty)
+          StudioCard(
+            child: Column(
+              children: [
+                Text(
+                  'No technical specifications recorded yet.',
+                  style: ObsidianTypography.sans(
+                    fontSize: 13.5,
+                    color: ObsidianColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: () => context.push('/component/${comp.id}/edit'),
+                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  label: const Text('Add Specifications'),
+                ),
+              ],
+            ),
+          )
+        else
+          StudioCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            child: Column(
+              children: [
+                for (var i = 0; i < comp.specs.length; i++) ...[
+                  if (i > 0) const Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: Text(
+                            comp.specs.entries.elementAt(i).key,
+                            style: ObsidianTypography.sans(
+                              fontSize: 12.5,
+                              color: ObsidianColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          flex: 3,
+                          child: Text(
+                            comp.specs.entries.elementAt(i).value,
+                            style: ObsidianTypography.mono(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: ObsidianColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        const SizedBox(height: 12),
+        if (comp.datasheetUrl?.isNotEmpty == true)
+          StudioCard(
+            margin: const EdgeInsets.only(bottom: 8),
+            onTap: () => _launchUrl(comp.datasheetUrl!),
+            child: Row(
+              children: [
+                const Icon(Icons.picture_as_pdf_outlined, color: ObsidianColors.sand),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'Manufacturer Datasheet',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const Icon(Icons.open_in_new_rounded, size: 17, color: ObsidianColors.textMuted),
+              ],
+            ),
+          ),
+        if (comp.pinoutUrl?.isNotEmpty == true)
+          StudioCard(
+            onTap: () => _launchUrl(comp.pinoutUrl!),
+            child: Row(
+              children: [
+                const Icon(Icons.account_tree_outlined, color: ObsidianColors.sage),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'Pinout & Reference Diagram',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const Icon(Icons.open_in_new_rounded, size: 17, color: ObsidianColors.textMuted),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildUsageTab(
+    HardwareComponent comp,
+    ProjectProvider projectProvider,
+  ) {
+    final holdings = projectProvider.holdingsForComponent(comp.id);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StudioCard(
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  children: [
+                    Text(
+                      'IN USE',
+                      style: ObsidianTypography.sans(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: ObsidianColors.textMuted,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${comp.inUseQuantity}',
+                      style: ObsidianTypography.mono(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        color: ObsidianColors.sand,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(width: 1, height: 32, color: ObsidianColors.outlineSubtle),
+              Expanded(
+                child: Column(
+                  children: [
+                    Text(
+                      'AVAILABLE',
+                      style: ObsidianTypography.sans(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: ObsidianColors.textMuted,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${comp.availableQuantity}',
+                      style: ObsidianTypography.mono(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        color: ObsidianColors.sage,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (holdings.isEmpty)
+          StudioCard(
+            child: Text(
+              'Not currently checked out to any project.',
+              style: ObsidianTypography.sans(
+                fontSize: 13.5,
+                color: ObsidianColors.textSecondary,
+              ),
+            ),
+          )
+        else
+          StudioCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            child: Column(
+              children: [
+                for (var i = 0; i < holdings.length; i++) ...[
+                  if (i > 0) const Divider(height: 1),
+                  InkWell(
+                    onTap: () => context.push('/project/${holdings[i].project.id}'),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: ObsidianColors.sageTint,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(
+                              holdings[i].project.icon,
+                              size: 18,
+                              color: ObsidianColors.sage,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  holdings[i].project.name,
+                                  style: ObsidianTypography.sans(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: ObsidianColors.textPrimary,
+                                  ),
+                                ),
+                                Text(
+                                  holdings[i].project.status.label,
+                                  style: ObsidianTypography.sans(
+                                    fontSize: 11.5,
+                                    color: ObsidianColors.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            AppTypography.units(holdings[i].quantity),
+                            style: ObsidianTypography.mono(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: ObsidianColors.sage,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          IconButton(
+                            onPressed: () => ReturnPartSheet.show(
+                              context,
+                              component: comp,
+                              project: holdings[i].project,
+                              allocatedQuantity: holdings[i].quantity,
+                            ),
+                            icon: const Icon(
+                              Icons.keyboard_return_rounded,
+                              size: 18,
+                              color: ObsidianColors.sage,
+                            ),
+                            tooltip: 'Return units',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildHistoryTab(HardwareComponent comp, InventoryProvider inventory) {
+    final txs = inventory.getTransactionsForComponent(comp.id);
+    if (txs.isEmpty) {
+      return StudioCard(
+        child: Text(
+          'No stock transactions recorded yet.',
+          style: ObsidianTypography.sans(
+            fontSize: 13.5,
+            color: ObsidianColors.textSecondary,
+          ),
+        ),
+      );
+    }
+
+    return StudioCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      child: ListView.separated(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: txs.length,
+        separatorBuilder: (_, _) => const Divider(height: 1),
+        itemBuilder: (_, idx) {
+          final tx = txs[idx];
+          final pos = tx.quantityDelta > 0;
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: tx.type.color.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(tx.type.icon, size: 16, color: tx.type.color),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              tx.type.label,
+                              style: ObsidianTypography.sans(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: ObsidianColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            pos ? '+${tx.quantityDelta}' : '${tx.quantityDelta}',
+                            style: ObsidianTypography.mono(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: pos
+                                  ? ObsidianColors.sage
+                                  : ObsidianColors.coral,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (tx.projectName != null)
+                        Text(
+                          tx.projectName!,
+                          style: ObsidianTypography.sans(
+                            fontSize: 12,
+                            color: ObsidianColors.sand,
+                          ),
+                        ),
+                      if (tx.note != null && tx.note!.isNotEmpty)
+                        Text(
+                          tx.note!,
+                          style: ObsidianTypography.sans(
+                            fontSize: 12,
+                            color: ObsidianColors.textSecondary,
+                          ),
+                        ),
+                      Text(
+                        DateFormat('MMM d, y · h:mm a').format(tx.timestamp),
+                        style: ObsidianTypography.mono(
+                          fontSize: 10.5,
+                          color: ObsidianColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _rowContainer({
+    required IconData icon,
+    required String label,
+    required Widget trailing,
+    bool expandTrailing = false,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: ObsidianColors.surfacePrimary,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: ObsidianColors.outlineSubtle),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(icon, size: 19, color: ObsidianColors.textSecondary),
+          const SizedBox(width: 10),
+          Text(
+            label,
+            style: ObsidianTypography.sans(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: ObsidianColors.textPrimary,
+            ),
+          ),
+          const SizedBox(width: 14),
+          if (expandTrailing)
+            Expanded(child: trailing)
+          else ...[
+            const Spacer(),
+            trailing,
+          ],
+        ],
+      ),
     );
   }
 }

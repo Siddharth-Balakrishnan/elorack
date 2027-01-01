@@ -70,8 +70,16 @@ class InventoryProvider with ChangeNotifier {
         final matchSku = c.sku.toLowerCase().contains(q);
         final matchSubtitle = c.subtitle.toLowerCase().contains(q);
         final matchLocation = c.physicalLocation.toLowerCase().contains(q);
+        final matchRack = c.effectiveRackId.toLowerCase().contains(q);
+        final matchCategory = c.category.label.toLowerCase().contains(q);
         final matchTags = c.tags.any((t) => t.toLowerCase().contains(q));
-        if (!matchName && !matchSku && !matchSubtitle && !matchLocation && !matchTags) {
+        if (!matchName &&
+            !matchSku &&
+            !matchSubtitle &&
+            !matchLocation &&
+            !matchRack &&
+            !matchCategory &&
+            !matchTags) {
           return false;
         }
       }
@@ -85,6 +93,9 @@ class InventoryProvider with ChangeNotifier {
 
   int get totalActiveInProjectsCount =>
       _components.fold(0, (sum, c) => sum + c.inUseQuantity);
+
+  int get distinctRackCount =>
+      _components.map((c) => c.effectiveRackId).toSet().length;
 
   List<HardwareComponent> get lowStockComponents =>
       _components.where((c) => c.isLowStock || c.isOutOfStock).toList();
@@ -101,9 +112,11 @@ class InventoryProvider with ChangeNotifier {
   }
 
   HardwareComponent? getComponentBySku(String sku) {
+    final norm = sku.toLowerCase().trim();
+    if (norm.isEmpty) return null;
     try {
       return _components.firstWhere(
-        (c) => c.sku.toLowerCase().trim() == sku.toLowerCase().trim(),
+        (c) => c.sku.toLowerCase().trim() == norm,
       );
     } catch (_) {
       return null;
@@ -117,8 +130,10 @@ class InventoryProvider with ChangeNotifier {
   }
 
   Future<void> addComponent(HardwareComponent component) async {
+    if (component.totalQuantity < 0) {
+      throw Exception('Total quantity cannot be negative.');
+    }
     _components.add(component);
-    // Add intake transaction
     final tx = StockTransaction(
       id: _uuid.v4(),
       componentId: component.id,
@@ -137,12 +152,31 @@ class InventoryProvider with ChangeNotifier {
   Future<void> updateComponent(HardwareComponent updated) async {
     final index = _components.indexWhere((c) => c.id == updated.id);
     if (index != -1) {
+      if (updated.totalQuantity < 0) {
+        throw Exception('Total quantity cannot be negative.');
+      }
       if (updated.totalQuantity < _components[index].inUseQuantity) {
         throw Exception(
           'Total quantity cannot be less than units currently in use (${_components[index].inUseQuantity}).',
         );
       }
+      final prev = _components[index];
       _components[index] = updated.copyWith(updatedAt: DateTime.now());
+      final delta = updated.totalQuantity - prev.totalQuantity;
+      if (delta != 0) {
+        _transactions.insert(
+          0,
+          StockTransaction(
+            id: _uuid.v4(),
+            componentId: updated.id,
+            type: TransactionType.audit,
+            quantityDelta: delta,
+            note: 'Updated total stock from ${prev.totalQuantity} to ${updated.totalQuantity}',
+            timestamp: DateTime.now(),
+          ),
+        );
+        await _storage.saveTransactions(_transactions);
+      }
       await _storage.saveComponents(_components);
       notifyListeners();
     }
@@ -173,23 +207,24 @@ class InventoryProvider with ChangeNotifier {
     int additionalQty, {
     String? note,
   }) async {
-    if (additionalQty <= 0) return;
+    if (additionalQty <= 0) {
+      throw Exception('Restock quantity must be positive.');
+    }
     final index = _components.indexWhere((c) => c.id == componentId);
     if (index == -1) return;
 
     final comp = _components[index];
-    final updated = comp.copyWith(
+    _components[index] = comp.copyWith(
       totalQuantity: comp.totalQuantity + additionalQty,
       updatedAt: DateTime.now(),
     );
-    _components[index] = updated;
 
     final tx = StockTransaction(
       id: _uuid.v4(),
       componentId: componentId,
       type: TransactionType.restock,
       quantityDelta: additionalQty,
-      note: note?.trim().isNotEmpty == true ? note!.trim() : 'Warehouse restock',
+      note: note?.trim().isNotEmpty == true ? note!.trim() : 'Workbench restock',
       timestamp: DateTime.now(),
     );
     _transactions.insert(0, tx);
@@ -208,6 +243,9 @@ class InventoryProvider with ChangeNotifier {
     if (index == -1) return;
 
     final comp = _components[index];
+    if (newTotal < 0) {
+      throw Exception('Audited total cannot be negative.');
+    }
     if (newTotal < comp.inUseQuantity) {
       throw Exception(
         'Audited total cannot be lower than in-use units (${comp.inUseQuantity}).',
@@ -215,18 +253,19 @@ class InventoryProvider with ChangeNotifier {
     }
 
     final delta = newTotal - comp.totalQuantity;
-    final updated = comp.copyWith(
+    _components[index] = comp.copyWith(
       totalQuantity: newTotal,
       updatedAt: DateTime.now(),
     );
-    _components[index] = updated;
 
     final tx = StockTransaction(
       id: _uuid.v4(),
       componentId: componentId,
       type: TransactionType.audit,
       quantityDelta: delta,
-      note: note?.trim().isNotEmpty == true ? note!.trim() : 'Physical audit adjustment',
+      note: note?.trim().isNotEmpty == true
+          ? note!.trim()
+          : 'Physical audit adjustment',
       timestamp: DateTime.now(),
     );
     _transactions.insert(0, tx);
@@ -236,7 +275,6 @@ class InventoryProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  // Internal stock mutation for checkouts (called by ProjectProvider)
   Future<void> applyCheckout(
     String componentId,
     int quantity,
@@ -244,12 +282,17 @@ class InventoryProvider with ChangeNotifier {
     String projectName, {
     String? note,
   }) async {
+    if (quantity <= 0) {
+      throw Exception('Checkout quantity must be greater than zero.');
+    }
     final index = _components.indexWhere((c) => c.id == componentId);
     if (index == -1) throw Exception('Component not found.');
 
     final comp = _components[index];
     if (quantity > comp.availableQuantity) {
-      throw Exception('Insufficient available stock (Requested: $quantity, Available: ${comp.availableQuantity}).');
+      throw Exception(
+        'Insufficient available stock (Requested: $quantity, Available: ${comp.availableQuantity}).',
+      );
     }
 
     _components[index] = comp.copyWith(
@@ -264,7 +307,9 @@ class InventoryProvider with ChangeNotifier {
       projectName: projectName,
       type: TransactionType.checkout,
       quantityDelta: -quantity,
-      note: note?.trim().isNotEmpty == true ? note!.trim() : 'Checked out to $projectName',
+      note: note?.trim().isNotEmpty == true
+          ? note!.trim()
+          : 'Checked out to $projectName',
       timestamp: DateTime.now(),
     );
     _transactions.insert(0, tx);
@@ -274,7 +319,6 @@ class InventoryProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  // Internal stock mutation for returns (called by ProjectProvider)
   Future<void> applyReturn(
     String componentId,
     int quantity,
@@ -282,14 +326,21 @@ class InventoryProvider with ChangeNotifier {
     String projectName, {
     String? note,
   }) async {
+    if (quantity <= 0) {
+      throw Exception('Return quantity must be greater than zero.');
+    }
     final index = _components.indexWhere((c) => c.id == componentId);
     if (index == -1) throw Exception('Component not found.');
 
     final comp = _components[index];
-    final newInUse = (comp.inUseQuantity - quantity).clamp(0, comp.totalQuantity);
+    if (quantity > comp.inUseQuantity) {
+      throw Exception(
+        'Return quantity ($quantity) exceeds units currently in use (${comp.inUseQuantity}).',
+      );
+    }
 
     _components[index] = comp.copyWith(
-      inUseQuantity: newInUse,
+      inUseQuantity: comp.inUseQuantity - quantity,
       updatedAt: DateTime.now(),
     );
 
@@ -300,7 +351,9 @@ class InventoryProvider with ChangeNotifier {
       projectName: projectName,
       type: TransactionType.checkin,
       quantityDelta: quantity,
-      note: note?.trim().isNotEmpty == true ? note!.trim() : 'Returned from $projectName',
+      note: note?.trim().isNotEmpty == true
+          ? note!.trim()
+          : 'Returned from $projectName',
       timestamp: DateTime.now(),
     );
     _transactions.insert(0, tx);
@@ -309,5 +362,15 @@ class InventoryProvider with ChangeNotifier {
     await _storage.saveTransactions(_transactions);
     notifyListeners();
   }
-}
 
+  Future<void> replaceFromImport(
+    List<HardwareComponent> components,
+    List<StockTransaction> transactions,
+  ) async {
+    _components = List<HardwareComponent>.from(components);
+    _transactions = List<StockTransaction>.from(transactions);
+    await _storage.saveComponents(_components);
+    await _storage.saveTransactions(_transactions);
+    notifyListeners();
+  }
+}

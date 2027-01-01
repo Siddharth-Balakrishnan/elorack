@@ -1,14 +1,21 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import '../../core/constants/app_colors.dart';
+import '../../core/assets/hardware_illustration.dart';
 import '../../core/constants/app_typography.dart';
+import '../../core/theme/obsidian_colors.dart';
+import '../../core/theme/obsidian_tokens.dart';
+import '../../core/theme/obsidian_typography.dart';
+import '../../core/widgets/organic_surface.dart';
+import '../../core/widgets/studio_background.dart';
+import '../../core/widgets/studio_header.dart';
+import '../../models/hardware_component.dart';
 import '../../models/hardware_project.dart';
 import '../../providers/inventory_provider.dart';
 import '../../providers/project_provider.dart';
-import '../../widgets/glass_background.dart';
-import '../../widgets/glass_card.dart';
+import '../../providers/workbench_provider.dart';
 import '../../widgets/return_part_sheet.dart';
 import '../../widgets/status_badge.dart';
 
@@ -36,17 +43,15 @@ class ProjectProfileScreen extends StatelessWidget {
             children: [
               Text(
                 proj.name,
-                style: const TextStyle(
+                style: ObsidianTypography.sans(
                   fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
+                  color: ObsidianColors.textPrimary,
                 ),
               ),
               const SizedBox(height: 14),
               DropdownButtonFormField<ProjectStatus>(
                 initialValue: status,
-                decoration: const InputDecoration(
-                  labelText: 'Status',
-                ),
+                decoration: const InputDecoration(labelText: 'Status'),
                 items: ProjectStatus.values
                     .map((s) => DropdownMenuItem(value: s, child: Text(s.label)))
                     .toList(),
@@ -59,10 +64,10 @@ class ProjectProfileScreen extends StatelessWidget {
                   const Text('Completion', style: TextStyle(fontSize: 13)),
                   Text(
                     '$percent%',
-                    style: AppTypography.tabular(
+                    style: ObsidianTypography.mono(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
+                      color: ObsidianColors.sage,
                     ),
                   ),
                 ],
@@ -80,10 +85,10 @@ class ProjectProfileScreen extends StatelessWidget {
                   const Text('Health Score', style: TextStyle(fontSize: 13)),
                   Text(
                     '$health / 100',
-                    style: AppTypography.tabular(
+                    style: ObsidianTypography.mono(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.success,
+                      color: ObsidianColors.sand,
                     ),
                   ),
                 ],
@@ -93,7 +98,7 @@ class ProjectProfileScreen extends StatelessWidget {
                 min: 0,
                 max: 100,
                 divisions: 20,
-                activeColor: AppColors.success,
+                activeColor: ObsidianColors.sand,
                 onChanged: (v) => setDialogState(() => health = v.toInt()),
               ),
             ],
@@ -101,9 +106,6 @@ class ProjectProfileScreen extends StatelessWidget {
           actions: [
             OutlinedButton(
               onPressed: () => Navigator.pop(ctx),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              ),
               child: const Text('Cancel'),
             ),
             ElevatedButton(
@@ -121,9 +123,6 @@ class ProjectProfileScreen extends StatelessWidget {
                   );
                 }
               },
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-              ),
               child: const Text('Save'),
             ),
           ],
@@ -138,14 +137,11 @@ class ProjectProfileScreen extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         title: const Text('Delete Project'),
         content: Text(
-          'Are you sure you want to delete "${proj.name}"? Any checked-out hardware (${AppTypography.units(proj.totalAllocatedQuantity)}) will be returned to EloRack.',
+          'Delete "${proj.name}"? Any checked-out hardware (${AppTypography.units(proj.totalAllocatedQuantity)}) will be returned to Vault inventory.',
         ),
         actions: [
           OutlinedButton(
             onPressed: () => Navigator.pop(ctx),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            ),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
@@ -161,10 +157,10 @@ class ProjectProfileScreen extends StatelessWidget {
               }
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.danger,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              backgroundColor: ObsidianColors.coralTint,
+              foregroundColor: ObsidianColors.coral,
             ),
-            child: const Text('Delete & Return Stock'),
+            child: const Text('Delete & Return'),
           ),
         ],
       ),
@@ -179,433 +175,705 @@ class ProjectProfileScreen extends StatelessWidget {
 
     if (proj == null) {
       return Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: AppBar(title: const Text('Project Profile')),
-        body: const Center(child: Text('Project not found')),
+        backgroundColor: ObsidianColors.canvas,
+        body: StudioBackground(
+          child: SafeArea(
+            child: Column(
+              children: [
+                const StudioHeader(showHatch: true, showActions: false),
+                StudioSubHeader(
+                  title: 'Project Profile',
+                  onBack: () => context.pop(),
+                ),
+                const Expanded(
+                  child: Center(child: Text('Project not found')),
+                ),
+              ],
+            ),
+          ),
+        ),
       );
     }
 
+    final resolvedPairs = <(ProjectAllocation, HardwareComponent)>[];
+    for (final a in proj.allocations) {
+      final c = inventory.getComponentById(a.componentId);
+      if (c != null && a.quantity > 0) {
+        resolvedPairs.add((a, c));
+      }
+    }
+
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Project Profile'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.pop(),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.edit_outlined),
-            tooltip: 'Edit Project',
-            onPressed: () => context.push('/project/${proj.id}/edit'),
-          ),
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert_rounded),
-            onSelected: (val) {
-              if (val == 'progress') {
-                _showProgressDialog(context, proj);
-              } else if (val == 'delete') {
-                _showDeleteDialog(context, proj);
-              }
-            },
-            itemBuilder: (ctx) => const [
-              PopupMenuItem(
-                value: 'progress',
-                child: Row(
-                  children: [
-                    Icon(Icons.tune_rounded, size: 17, color: AppColors.primary),
-                    SizedBox(width: 10),
-                    Text('Update Progress & Health'),
+      backgroundColor: ObsidianColors.canvas,
+      body: StudioBackground(
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              const StudioHeader(showHatch: true, showActions: false),
+              StudioSubHeader(
+                title: proj.name,
+                subtitle: 'Build profile & active allocations',
+                onBack: () => context.pop(),
+                trailing: PopupMenuButton<String>(
+                  icon: Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: ObsidianColors.surfaceSecondary,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: ObsidianColors.outline),
+                    ),
+                    child: const Icon(
+                      Icons.more_horiz_rounded,
+                      color: ObsidianColors.textPrimary,
+                      size: 20,
+                    ),
+                  ),
+                  onSelected: (val) async {
+                    switch (val) {
+                      case 'edit':
+                        context.push('/project/${proj.id}/edit');
+                        break;
+                      case 'progress':
+                        _showProgressDialog(context, proj);
+                        break;
+                      case 'vault':
+                        context
+                            .read<WorkbenchProvider>()
+                            .requestFocusProject(proj.id);
+                        context.go('/');
+                        break;
+                      case 'archive':
+                        await context
+                            .read<ProjectProvider>()
+                            .archiveProject(proj.id);
+                        break;
+                      case 'delete':
+                        _showDeleteDialog(context, proj);
+                        break;
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: 'edit', child: Text('Edit Project')),
+                    const PopupMenuItem(
+                        value: 'progress', child: Text('Update Progress')),
+                    const PopupMenuItem(
+                        value: 'vault', child: Text('Locate on Vault')),
+                    if (proj.status != ProjectStatus.archived)
+                      const PopupMenuItem(
+                          value: 'archive', child: Text('Archive Project')),
+                    const PopupMenuDivider(),
+                    const PopupMenuItem(
+                      value: 'delete',
+                      child: Text(
+                        'Delete Project',
+                        style: TextStyle(color: ObsidianColors.coral),
+                      ),
+                    ),
                   ],
                 ),
               ),
-              PopupMenuDivider(),
-              PopupMenuItem(
-                value: 'delete',
-                child: Row(
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(
+                    ObsidianTokens.pagePaddingH,
+                    4,
+                    ObsidianTokens.pagePaddingH,
+                    108,
+                  ),
                   children: [
-                    Icon(Icons.delete_outline_rounded, size: 17, color: AppColors.danger),
-                    SizedBox(width: 10),
-                    Text('Delete Project', style: TextStyle(color: AppColors.danger)),
+                    // Hero summary card
+                    OrganicSurface(
+                      variant: 1,
+                      color: ObsidianColors.surfacePrimary,
+                      borderColor: ObsidianColors.outlineSubtle,
+                      cornerRadius: 26,
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 64,
+                                height: 64,
+                                decoration: BoxDecoration(
+                                  color: ObsidianColors.heroBlob,
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                                child: Center(
+                                  child: proj.heroAssetId != null
+                                      ? HardwareIllustration.byAssetId(
+                                          assetId: proj.heroAssetId!,
+                                          size: 56,
+                                        )
+                                      : Icon(
+                                          proj.icon,
+                                          size: 28,
+                                          color: ObsidianColors.sage,
+                                        ),
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: [
+                                        StatusBadge(
+                                          label: proj.status.label,
+                                          icon: proj.status.icon,
+                                          textColor: proj.status.color,
+                                          backgroundColor: proj.status.badgeBg,
+                                          borderColor: ObsidianColors.outline,
+                                        ),
+                                        StatusBadge(
+                                          label: '${proj.priority.label} Priority',
+                                          icon: Icons.flag_rounded,
+                                          textColor: proj.priority.color,
+                                          backgroundColor: proj.priority.color
+                                              .withValues(alpha: 0.14),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    if (proj.targetDate != null)
+                                      Text(
+                                        'Target ${DateFormat('MMM d, y').format(proj.targetDate!)}',
+                                        style: ObsidianTypography.mono(
+                                          fontSize: 11.5,
+                                          color: ObsidianColors.textSecondary,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            proj.description,
+                            style: ObsidianTypography.sans(
+                              fontSize: 13.5,
+                              color: ObsidianColors.textSecondary,
+                              height: 1.45,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: LinearProgressIndicator(
+                                    value: proj.completionPercent / 100.0,
+                                    minHeight: 7,
+                                    backgroundColor:
+                                        ObsidianColors.surfaceElevated,
+                                    valueColor:
+                                        const AlwaysStoppedAnimation<Color>(
+                                      ObsidianColors.sage,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                '${proj.completionPercent}%',
+                                style: ObsidianTypography.mono(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: ObsidianColors.sage,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          const Divider(height: 1),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              _stat(
+                                'PART TYPES',
+                                '${proj.distinctPartTypesCount}',
+                                ObsidianColors.textPrimary,
+                              ),
+                              _vDivider(),
+                              _stat(
+                                'UNITS HELD',
+                                '${proj.totalAllocatedQuantity}',
+                                ObsidianColors.sage,
+                              ),
+                              _vDivider(),
+                              _stat(
+                                'HEALTH',
+                                '${proj.healthScore}',
+                                ObsidianColors.sand,
+                              ),
+                            ],
+                          ),
+                          if (proj.teamMembers.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            const Divider(height: 1),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: proj.teamMembers
+                                  .map(
+                                    (m) => Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: ObsidianColors.surfaceSecondary,
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: ObsidianColors.outline,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        m,
+                                        style: ObsidianTypography.sans(
+                                          fontSize: 11.5,
+                                          color: ObsidianColors.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Compact Project-centered Relationship Graph
+                    if (resolvedPairs.isNotEmpty) ...[
+                      Row(
+                        children: [
+                          Text(
+                            'Allocation Graph',
+                            style: ObsidianTypography.sans(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w600,
+                              color: ObsidianColors.textPrimary,
+                            ),
+                          ),
+                          const Spacer(),
+                          TextButton.icon(
+                            onPressed: () {
+                              context
+                                  .read<WorkbenchProvider>()
+                                  .requestFocusProject(proj.id);
+                              context.go('/');
+                            },
+                            icon: const Icon(Icons.my_location_rounded, size: 15),
+                            label: const Text('On Vault'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      _ProjectAllocationGraph(
+                        project: proj,
+                        pairs: resolvedPairs,
+                        onComponentTap: (comp) =>
+                            context.push('/component/${comp.id}'),
+                      ),
+                      const SizedBox(height: 18),
+                    ],
+
+                    // Held Components List
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Checked-Out Hardware',
+                          style: ObsidianTypography.sans(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                            color: ObsidianColors.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          '${AppTypography.partTypes(proj.distinctPartTypesCount)} · ${AppTypography.units(proj.totalAllocatedQuantity)}',
+                          style: ObsidianTypography.mono(
+                            fontSize: 11.5,
+                            color: ObsidianColors.sage,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (resolvedPairs.isEmpty)
+                      StudioCard(
+                        padding: const EdgeInsets.all(22),
+                        child: Column(
+                          children: [
+                            const Icon(
+                              Icons.inventory_2_outlined,
+                              size: 36,
+                              color: ObsidianColors.textMuted,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'No hardware allocated yet',
+                              style: ObsidianTypography.sans(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: ObsidianColors.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Check out sensors, MCUs, or actuators to this build.',
+                              style: ObsidianTypography.sans(
+                                fontSize: 12.5,
+                                color: ObsidianColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      StudioCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: resolvedPairs.length,
+                          separatorBuilder: (_, _) => const Divider(height: 1),
+                          itemBuilder: (_, idx) {
+                            final (alloc, comp) = resolvedPairs[idx];
+                            final loc = AppTypography.formatLocation(
+                                comp.physicalLocation);
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => context.push('/component/${comp.id}'),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
+                                  horizontal: 2,
+                                ),
+                                child: Row(
+                                  children: [
+                                    HardwareIllustration(
+                                      component: comp,
+                                      size: 46,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            comp.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: ObsidianTypography.sans(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600,
+                                              color: ObsidianColors.textPrimary,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '$loc · ${comp.sku}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: ObsidianTypography.mono(
+                                              fontSize: 11,
+                                            ),
+                                          ),
+                                          if (alloc.note != null &&
+                                              alloc.note!.isNotEmpty)
+                                            Text(
+                                              alloc.note!,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: ObsidianTypography.sans(
+                                                fontSize: 11,
+                                                color: ObsidianColors.sand,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: ObsidianColors.surfaceElevated,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        '×${alloc.quantity}',
+                                        style: ObsidianTypography.mono(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: ObsidianColors.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    IconButton(
+                                      onPressed: () => ReturnPartSheet.show(
+                                        context,
+                                        component: comp,
+                                        project: proj,
+                                        allocatedQuantity: alloc.quantity,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.keyboard_return_rounded,
+                                        size: 18,
+                                      ),
+                                      tooltip: 'Return part to Vault',
+                                      style: IconButton.styleFrom(
+                                        backgroundColor: ObsidianColors.sageTint,
+                                        foregroundColor: ObsidianColors.sage,
+                                        minimumSize: const Size(38, 38),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(11),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
                   ],
                 ),
               ),
             ],
           ),
-        ],
-      ),
-      body: GlassBackground(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
-          children: [
-            // Flattened Header Card
-            GlassCard(
-              borderRadius: 16,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryLight,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          proj.icon,
-                          color: AppColors.primary,
-                          size: 22,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                StatusBadge(
-                                  label: proj.status.label,
-                                  textColor: proj.status.color,
-                                  backgroundColor: proj.status.badgeBg,
-                                ),
-                                const SizedBox(width: 6),
-                                StatusBadge(
-                                  label: '${proj.priority.label} Priority',
-                                  textColor: proj.priority == ProjectPriority.high
-                                      ? AppColors.dangerDark
-                                      : proj.priority == ProjectPriority.medium
-                                          ? AppColors.warningDark
-                                          : AppColors.textSecondary,
-                                  backgroundColor: proj.priority == ProjectPriority.high
-                                      ? AppColors.dangerBadge
-                                      : proj.priority == ProjectPriority.medium
-                                          ? AppColors.warningBadge
-                                          : AppColors.surfaceMuted,
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              proj.name,
-                              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                            ),
-                            const SizedBox(height: 1),
-                            Text(
-                              'Created ${DateFormat('MMM d, y').format(proj.createdAt)}',
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: AppColors.textTertiary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    proj.description,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.textSecondary,
-                      height: 1.45,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  const Divider(height: 1),
-                  const SizedBox(height: 12),
-
-                  // Flattened single metadata row separated by vertical hairline
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'TEAM',
-                              style: TextStyle(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textTertiary,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            if (proj.teamMembers.isEmpty)
-                              const Text(
-                                'Unassigned',
-                                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                              )
-                            else
-                              Wrap(
-                                spacing: 4,
-                                runSpacing: 4,
-                                children: proj.teamMembers.map((m) {
-                                  final initial = m.isNotEmpty ? m[0].toUpperCase() : '?';
-                                  return Tooltip(
-                                    message: m,
-                                    child: CircleAvatar(
-                                      radius: 12,
-                                      backgroundColor: AppColors.primaryLight,
-                                      child: Text(
-                                        initial,
-                                        style: const TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.primary,
-                                        ),
-                                      ),
-                                    ),
-                                  );
-                                }).toList(),
-                              ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        width: 1,
-                        height: 36,
-                        margin: const EdgeInsets.symmetric(horizontal: 14),
-                        color: AppColors.border,
-                      ),
-                      Expanded(
-                        child: InkWell(
-                          onTap: () => _showProgressDialog(context, proj),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    'PROGRESS',
-                                    style: TextStyle(
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.textTertiary,
-                                      letterSpacing: 0.5,
-                                    ),
-                                  ),
-                                  Icon(
-                                    Icons.edit_outlined,
-                                    size: 13,
-                                    color: AppColors.textTertiary,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 3),
-                              Row(
-                                children: [
-                                  Text(
-                                    '${proj.completionPercent}%',
-                                    style: AppTypography.tabular(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.primary,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'Health ${proj.healthScore}',
-                                    style: AppTypography.tabular(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.success,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // Checked-Out Hardware Section
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Checked-Out Hardware (${proj.allocations.length})',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                Text(
-                  AppTypography.units(proj.totalAllocatedQuantity),
-                  style: AppTypography.tabular(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-
-            if (proj.allocations.isEmpty)
-              const GlassCard(
-                borderRadius: 14,
-                padding: EdgeInsets.all(20),
-                child: Column(
-                  children: [
-                    Icon(
-                      Icons.inventory_2_outlined,
-                      size: 36,
-                      color: AppColors.textTertiary,
-                    ),
-                    SizedBox(height: 8),
-                    Text(
-                      'No hardware allocated yet',
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      'Check out sensors, MCUs, or actuators to this build',
-                      style: TextStyle(fontSize: 12, color: AppColors.textSubtitle),
-                    ),
-                  ],
-                ),
-              )
-            else
-              GlassCard(
-                borderRadius: 14,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: proj.allocations.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (ctx, index) {
-                    final alloc = proj.allocations[index];
-                    final comp = inventory.getComponentById(alloc.componentId);
-
-                    if (comp == null) {
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text(
-                          'Unknown component (${alloc.componentId}) ×${alloc.quantity}',
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                      );
-                    }
-
-                    final loc = AppTypography.formatLocation(comp.physicalLocation);
-
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              color: comp.category.badgeBg,
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                            child: Icon(
-                              comp.category.icon,
-                              color: comp.category.color,
-                              size: 18,
-                            ),
-                          ),
-                          const SizedBox(width: 11),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  comp.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13.5,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                // Single-line monospace location · SKU with ellipsis
-                                Text(
-                                  '$loc · ${comp.sku}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTypography.mono(fontSize: 11),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-                            decoration: BoxDecoration(
-                              color: AppColors.surfaceMuted,
-                              borderRadius: BorderRadius.circular(7),
-                            ),
-                            child: Text(
-                              '×${alloc.quantity}',
-                              style: AppTypography.tabular(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          IconButton(
-                            onPressed: () {
-                              ReturnPartSheet.show(
-                                context,
-                                component: comp,
-                                project: proj,
-                                allocatedQuantity: alloc.quantity,
-                              );
-                            },
-                            icon: const Icon(Icons.keyboard_return_rounded, size: 18),
-                            tooltip: 'Return part to vault',
-                            style: IconButton.styleFrom(
-                              backgroundColor: AppColors.successBadge,
-                              foregroundColor: AppColors.successDark,
-                              minimumSize: const Size(34, 34),
-                              padding: EdgeInsets.zero,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(9),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
-          ],
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push('/checkout?projectId=${proj.id}'),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        elevation: 3,
+        backgroundColor: ObsidianColors.sageFill,
+        foregroundColor: ObsidianColors.textPrimary,
+        elevation: 4,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(999),
+          side: const BorderSide(color: ObsidianColors.sageBorder, width: 1),
+        ),
         icon: const Icon(Icons.add_rounded, size: 20),
-        label: const Text(
+        label: Text(
           'Checkout Part',
-          style: TextStyle(fontWeight: FontWeight.w600),
+          style: ObsidianTypography.sans(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: ObsidianColors.textPrimary,
+          ),
         ),
       ),
     );
   }
+
+  Widget _stat(String label, String value, Color color) => Expanded(
+        child: Column(
+          children: [
+            Text(
+              label,
+              style: ObsidianTypography.sans(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w600,
+                color: ObsidianColors.textMuted,
+                letterSpacing: 0.6,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              value,
+              style: ObsidianTypography.mono(
+                fontSize: 19,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _vDivider() => Container(
+        width: 1,
+        height: 28,
+        color: ObsidianColors.outlineSubtle,
+      );
+}
+
+class _ProjectAllocationGraph extends StatelessWidget {
+  final HardwareProject project;
+  final List<(ProjectAllocation, HardwareComponent)> pairs;
+  final ValueChanged<HardwareComponent> onComponentTap;
+
+  const _ProjectAllocationGraph({
+    required this.project,
+    required this.pairs,
+    required this.onComponentTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 210,
+      decoration: BoxDecoration(
+        color: ObsidianColors.surfacePrimary,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: ObsidianColors.outlineSubtle),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final w = constraints.maxWidth;
+          final h = constraints.maxHeight;
+          final center = Offset(w / 2, h / 2);
+          final count = pairs.length;
+          final rx = math.min(w * 0.34, 128.0);
+          final ry = math.min(h * 0.33, 68.0);
+
+          final nodeCenters = <Offset>[];
+          for (var i = 0; i < count; i++) {
+            final angle = -math.pi / 2 + (i * 2 * math.pi / count);
+            nodeCenters.add(Offset(
+              center.dx + math.cos(angle) * rx,
+              center.dy + math.sin(angle) * ry,
+            ));
+          }
+
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _RadialGraphPainter(
+                    center: center,
+                    targets: nodeCenters,
+                  ),
+                ),
+              ),
+              // Center project hub
+              Positioned(
+                left: center.dx - 54,
+                top: center.dy - 22,
+                width: 108,
+                height: 44,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: BoxDecoration(
+                    color: ObsidianColors.sageTint,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: ObsidianColors.sageBorder),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    project.name,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: ObsidianTypography.sans(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: ObsidianColors.sageBright,
+                      height: 1.05,
+                    ),
+                  ),
+                ),
+              ),
+              // Orbiting component nodes
+              for (var i = 0; i < count; i++)
+                Positioned(
+                  left: nodeCenters[i].dx - 40,
+                  top: nodeCenters[i].dy - 28,
+                  width: 80,
+                  height: 56,
+                  child: GestureDetector(
+                    onTap: () => onComponentTap(pairs[i].$2),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: ObsidianColors.surfaceElevated,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: ObsidianColors.outline),
+                          ),
+                          child: Center(
+                            child: HardwareIllustration(
+                              component: pairs[i].$2,
+                              size: 30,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: ObsidianColors.canvas.withValues(alpha: 0.9),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            '×${pairs[i].$1.quantity}',
+                            style: ObsidianTypography.mono(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: ObsidianColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _RadialGraphPainter extends CustomPainter {
+  final Offset center;
+  final List<Offset> targets;
+
+  const _RadialGraphPainter({required this.center, required this.targets});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = ObsidianColors.sage.withValues(alpha: 0.55)
+      ..strokeWidth = 1.4
+      ..style = PaintingStyle.stroke;
+    for (final t in targets) {
+      canvas.drawLine(center, t, p);
+      canvas.drawCircle(t, 2.5, Paint()..color = ObsidianColors.sage);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RadialGraphPainter old) =>
+      old.center != center || old.targets != targets;
 }

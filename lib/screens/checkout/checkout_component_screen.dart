@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../models/hardware_component.dart';
+import '../../core/assets/hardware_illustration.dart';
 import '../../providers/inventory_provider.dart';
 import '../../providers/project_provider.dart';
 import '../../widgets/glass_background.dart';
@@ -169,19 +170,7 @@ class _CheckoutComponentScreenState extends State<CheckoutComponentScreen> {
                     const SizedBox(height: 10),
                     Row(
                       children: [
-                        Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: selectedComp.category.badgeBg,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(
-                            selectedComp.category.icon,
-                            color: selectedComp.category.color,
-                            size: 20,
-                          ),
-                        ),
+                        HardwareIllustration(component: selectedComp, size: 46),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
@@ -450,7 +439,7 @@ class _CheckoutComponentScreenState extends State<CheckoutComponentScreen> {
                     ? const SizedBox(
                         width: 20,
                         height: 20,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                        child: CircularProgressIndicator(color: Color(0xFFF2ECE1), strokeWidth: 2),
                       )
                     : const Text('Confirm Checkout'),
               ),

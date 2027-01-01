@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
-import '../core/constants/app_colors.dart';
+import '../core/theme/obsidian_colors.dart';
 
-/// Clean white instrument surface card with a crisp 1px `#E6E9EF` hairline border
-/// and flat elevation (no heavy drop shadows or blur passes).
+/// Dark warm-charcoal Obsidian Studio surface card with subtle hairline border.
 class GlassCard extends StatelessWidget {
   final Widget child;
   final double borderRadius;
@@ -17,7 +16,7 @@ class GlassCard extends StatelessWidget {
   const GlassCard({
     super.key,
     required this.child,
-    this.borderRadius = 16.0,
+    this.borderRadius = 18.0,
     this.padding = const EdgeInsets.all(16.0),
     this.margin,
     this.fillColor,
@@ -30,7 +29,7 @@ class GlassCard extends StatelessWidget {
   const GlassCard.tile({
     super.key,
     required this.child,
-    this.borderRadius = 12.0,
+    this.borderRadius = 14.0,
     this.padding = const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
     this.margin,
     this.fillColor,
@@ -56,8 +55,8 @@ class GlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(borderRadius);
-    final bg = fillColor ?? AppColors.surface;
-    final stroke = borderColor ?? AppColors.border;
+    final bg = fillColor ?? ObsidianColors.surfacePrimary;
+    final stroke = borderColor ?? ObsidianColors.outline;
 
     Widget content = Padding(
       padding: padding ?? EdgeInsets.zero,
@@ -70,8 +69,8 @@ class GlassCard extends StatelessWidget {
         child: InkWell(
           borderRadius: radius,
           onTap: onTap,
-          splashColor: AppColors.primary.withValues(alpha: 0.06),
-          highlightColor: AppColors.primary.withValues(alpha: 0.03),
+          splashColor: ObsidianColors.sand.withValues(alpha: 0.08),
+          highlightColor: ObsidianColors.sand.withValues(alpha: 0.04),
           child: content,
         ),
       );

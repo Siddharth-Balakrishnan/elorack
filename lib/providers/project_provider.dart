@@ -3,6 +3,18 @@ import '../models/hardware_project.dart';
 import '../services/local_storage_service.dart';
 import 'inventory_provider.dart';
 
+class ComponentProjectHolding {
+  final HardwareProject project;
+  final int quantity;
+  final String? note;
+
+  const ComponentProjectHolding({
+    required this.project,
+    required this.quantity,
+    this.note,
+  });
+}
+
 class ProjectProvider with ChangeNotifier {
   final LocalStorageService _storage;
   List<HardwareProject> _projects = [];
@@ -59,8 +71,34 @@ class ProjectProvider with ChangeNotifier {
     }).toList();
   }
 
+  int countForStatus(ProjectStatus? status) {
+    if (status == null) return _projects.length;
+    return _projects.where((p) => p.status == status).length;
+  }
+
   int get activeProjectsCount =>
       _projects.where((p) => p.status == ProjectStatus.inProgress).length;
+
+  /// Sum of physical units allocated across all projects (source of truth).
+  int get totalAllocatedUnits =>
+      _projects.fold(0, (sum, p) => sum + p.totalAllocatedQuantity);
+
+  /// Live list of all projects currently holding units of [componentId].
+  List<ComponentProjectHolding> holdingsForComponent(String componentId) {
+    final result = <ComponentProjectHolding>[];
+    for (final p in _projects) {
+      for (final a in p.allocations) {
+        if (a.componentId == componentId && a.quantity > 0) {
+          result.add(ComponentProjectHolding(
+            project: p,
+            quantity: a.quantity,
+            note: a.note,
+          ));
+        }
+      }
+    }
+    return result;
+  }
 
   HardwareProject? getProjectById(String id) {
     try {
@@ -85,12 +123,24 @@ class ProjectProvider with ChangeNotifier {
     }
   }
 
+  Future<void> archiveProject(String id) async {
+    final index = _projects.indexWhere((p) => p.id == id);
+    if (index != -1) {
+      // Preserves physical allocations accurately on archive.
+      _projects[index] = _projects[index].copyWith(
+        status: ProjectStatus.archived,
+        updatedAt: DateTime.now(),
+      );
+      await _storage.saveProjects(_projects);
+      notifyListeners();
+    }
+  }
+
   Future<void> deleteProject(String id, InventoryProvider inventory) async {
     final index = _projects.indexWhere((p) => p.id == id);
     if (index == -1) return;
 
     final proj = _projects[index];
-    // Return all remaining allocations back to inventory
     for (final alloc in proj.allocations) {
       if (alloc.quantity > 0) {
         await inventory.applyReturn(
@@ -108,7 +158,12 @@ class ProjectProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> updateProgress(String projectId, int percent, int health, ProjectStatus? status) async {
+  Future<void> updateProgress(
+    String projectId,
+    int percent,
+    int health,
+    ProjectStatus? status,
+  ) async {
     final index = _projects.indexWhere((p) => p.id == projectId);
     if (index != -1) {
       final p = _projects[index];
@@ -130,13 +185,14 @@ class ProjectProvider with ChangeNotifier {
     String? note,
     required InventoryProvider inventory,
   }) async {
-    if (quantity <= 0) return;
+    if (quantity <= 0) {
+      throw Exception('Checkout quantity must be greater than zero.');
+    }
     final projIndex = _projects.indexWhere((p) => p.id == projectId);
     if (projIndex == -1) throw Exception('Project not found.');
 
     final project = _projects[projIndex];
 
-    // Atomic stock checkout in inventory
     await inventory.applyCheckout(
       componentId,
       quantity,
@@ -145,17 +201,22 @@ class ProjectProvider with ChangeNotifier {
       note: note,
     );
 
-    // Update project allocations
     final existingAllocs = List<ProjectAllocation>.from(project.allocations);
-    final allocIndex = existingAllocs.indexWhere((a) => a.componentId == componentId);
+    final allocIndex =
+        existingAllocs.indexWhere((a) => a.componentId == componentId);
 
     if (allocIndex != -1) {
       existingAllocs[allocIndex] = existingAllocs[allocIndex].copyWith(
         quantity: existingAllocs[allocIndex].quantity + quantity,
+        note: note?.trim().isNotEmpty == true ? note!.trim() : existingAllocs[allocIndex].note,
       );
     } else {
       existingAllocs.add(
-        ProjectAllocation(componentId: componentId, quantity: quantity),
+        ProjectAllocation(
+          componentId: componentId,
+          quantity: quantity,
+          note: note?.trim().isNotEmpty == true ? note!.trim() : null,
+        ),
       );
     }
 
@@ -175,13 +236,16 @@ class ProjectProvider with ChangeNotifier {
     String? note,
     required InventoryProvider inventory,
   }) async {
-    if (quantity <= 0) return;
+    if (quantity <= 0) {
+      throw Exception('Return quantity must be greater than zero.');
+    }
     final projIndex = _projects.indexWhere((p) => p.id == projectId);
     if (projIndex == -1) throw Exception('Project not found.');
 
     final project = _projects[projIndex];
     final existingAllocs = List<ProjectAllocation>.from(project.allocations);
-    final allocIndex = existingAllocs.indexWhere((a) => a.componentId == componentId);
+    final allocIndex =
+        existingAllocs.indexWhere((a) => a.componentId == componentId);
 
     if (allocIndex == -1) {
       throw Exception('This part is not currently allocated to this project.');
@@ -189,10 +253,10 @@ class ProjectProvider with ChangeNotifier {
 
     final currentQty = existingAllocs[allocIndex].quantity;
     if (quantity > currentQty) {
-      throw Exception('Cannot return more than the allocated quantity ($currentQty).');
+      throw Exception(
+          'Cannot return more than the allocated quantity ($currentQty).');
     }
 
-    // Return to inventory
     await inventory.applyReturn(
       componentId,
       quantity,
@@ -217,5 +281,10 @@ class ProjectProvider with ChangeNotifier {
     await _storage.saveProjects(_projects);
     notifyListeners();
   }
-}
 
+  Future<void> replaceFromImport(List<HardwareProject> projects) async {
+    _projects = List<HardwareProject>.from(projects);
+    await _storage.saveProjects(_projects);
+    notifyListeners();
+  }
+}

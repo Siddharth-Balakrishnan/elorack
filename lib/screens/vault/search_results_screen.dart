@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../models/hardware_component.dart';
+import '../../core/assets/hardware_illustration.dart';
+import '../../providers/workbench_provider.dart';
 import '../../providers/inventory_provider.dart';
 import '../../widgets/glass_background.dart';
 import '../../widgets/glass_card.dart';
@@ -214,19 +216,7 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
                               children: [
                                 Row(
                                   children: [
-                                    Container(
-                                      width: 28,
-                                      height: 28,
-                                      decoration: BoxDecoration(
-                                        color: comp.category.badgeBg,
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Icon(
-                                        comp.category.icon,
-                                        color: comp.category.color,
-                                        size: 16,
-                                      ),
-                                    ),
+                                    HardwareIllustration(component: comp, size: 36),
                                     const SizedBox(width: 10),
                                     Expanded(
                                       child: Text(
@@ -244,6 +234,21 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
                                     StatusBadge.stock(
                                       availableQuantity: comp.availableQuantity,
                                       lowStockThreshold: comp.lowStockThreshold,
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Locate on Vault',
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(
+                                        Icons.my_location_rounded,
+                                        size: 17,
+                                        color: AppColors.primary,
+                                      ),
+                                      onPressed: () {
+                                        context
+                                            .read<WorkbenchProvider>()
+                                            .requestFocusComponent(comp.id);
+                                        context.go('/');
+                                      },
                                     ),
                                   ],
                                 ),
@@ -312,7 +317,7 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
                 Icon(
                   icon,
                   size: 13,
-                  color: isSelected ? Colors.white : AppColors.textSecondary,
+                  color: isSelected ? const Color(0xFF191512) : AppColors.textSecondary,
                 ),
                 const SizedBox(width: 4),
               ],
@@ -321,7 +326,7 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color: isSelected ? Colors.white : AppColors.textSecondary,
+                  color: isSelected ? const Color(0xFF191512) : AppColors.textSecondary,
                 ),
               ),
             ],

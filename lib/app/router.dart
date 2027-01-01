@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../core/widgets/studio_navigation.dart';
 import '../screens/checkout/checkout_component_screen.dart';
 import '../screens/projects/create_project_screen.dart';
 import '../screens/projects/project_profile_screen.dart';
 import '../screens/projects/projects_hub_screen.dart';
 import '../screens/scan/scan_screen.dart';
+import '../screens/settings/asset_credits_screen.dart';
+import '../screens/settings/asset_library_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../screens/vault/component_details_screen.dart';
 import '../screens/vault/intake_component_screen.dart';
 import '../screens/vault/search_results_screen.dart';
 import '../screens/vault/vault_explorer_screen.dart';
-import '../widgets/glass_bottom_nav.dart';
-import '../widgets/quick_add_sheet.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -22,14 +23,14 @@ class AppRouter {
     navigatorKey: _rootNavigatorKey,
     initialLocation: '/',
     routes: [
-      // Persistent Bottom Navigation Shell
+      // Persistent Floating Capsule Navigation Shell
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
           return Scaffold(
             backgroundColor: Colors.transparent,
             extendBody: true,
             body: navigationShell,
-            bottomNavigationBar: GlassBottomNav(
+            bottomNavigationBar: StudioNavigationDock(
               currentIndex: navigationShell.currentIndex,
               onTabSelected: (index) {
                 navigationShell.goBranch(
@@ -37,18 +38,11 @@ class AppRouter {
                   initialLocation: index == navigationShell.currentIndex,
                 );
               },
-              onAddPressed: () {
-                QuickAddSheet.show(
-                  context,
-                  onAddComponent: () => context.push('/component/new'),
-                  onAddProject: () => context.push('/project/new'),
-                );
-              },
             ),
           );
         },
         branches: [
-          // Branch 0: Vault Explorer
+          // Branch 0: Vault Workbench
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -57,7 +51,7 @@ class AppRouter {
               ),
             ],
           ),
-          // Branch 1: Projects Hub
+          // Branch 1: Projects Dashboard
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -71,7 +65,10 @@ class AppRouter {
             routes: [
               GoRoute(
                 path: '/scan',
-                builder: (context, state) => const ScanScreen(),
+                builder: (context, state) {
+                  final loc = GoRouterState.of(context).matchedLocation;
+                  return ScanScreen(isTabActive: loc == '/scan');
+                },
               ),
             ],
           ),
@@ -87,7 +84,7 @@ class AppRouter {
         ],
       ),
 
-      // Pushed / Full-screen Routes (Bottom Navigation Hidden)
+      // Secondary Full-Screen Routes (Bottom Dock Hidden)
       GoRoute(
         path: '/search',
         parentNavigatorKey: _rootNavigatorKey,
@@ -153,7 +150,16 @@ class AppRouter {
           );
         },
       ),
+      GoRoute(
+        path: '/settings/credits',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const AssetCreditsScreen(),
+      ),
+      GoRoute(
+        path: '/settings/assets',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const AssetLibraryScreen(),
+      ),
     ],
   );
 }
-

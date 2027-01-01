@@ -1,54 +1,50 @@
 import 'package:flutter/material.dart';
+import '../theme/obsidian_colors.dart';
 
+/// Legacy token bridge delegating directly to [ObsidianColors] so no screen
+/// or shared widget can regress to the former light palette.
 class AppColors {
   AppColors._();
 
-  // Canvas & Surfaces (Daylight Instrument)
-  static const Color background = Color(0xFFF7F8FA);
-  static const Color surface = Color(0xFFFFFFFF);
-  static const Color surfaceMuted = Color(0xFFF1F5F9);
-  static const Color border = Color(0xFFE6E9EF);
-  static const Color borderSubtle = Color(0xFFEEF1F6);
+  static const Color background = ObsidianColors.canvas;
+  static const Color surface = ObsidianColors.surfacePrimary;
+  static const Color surfaceMuted = ObsidianColors.surfaceSecondary;
+  static const Color border = ObsidianColors.outline;
+  static const Color borderSubtle = ObsidianColors.outlineSubtle;
 
-  // Kept for backwards compatibility across existing references
-  static const Color glassFill = surface;
-  static const Color glassBorder = border;
-  static final Color glassCardShadow = const Color(0xFF0F172A).withValues(alpha: 0.06);
+  static const Color glassFill = ObsidianColors.surfacePrimary;
+  static const Color glassBorder = ObsidianColors.outline;
+  static final Color glassCardShadow = Colors.black.withValues(alpha: 0.35);
 
-  // Brand Accent (Single Cobalt Blue)
-  static const Color primary = Color(0xFF2563EB);
-  static const Color primaryDark = Color(0xFF1D4ED8);
-  static const Color primaryLight = Color(0xFFEFF6FF);
+  static const Color primary = ObsidianColors.sage;
+  static const Color primaryDark = ObsidianColors.sageFill;
+  static const Color primaryLight = ObsidianColors.sageTint;
 
-  // Text Hierarchy
-  static const Color textPrimary = Color(0xFF0F172A);
-  static const Color textSecondary = Color(0xFF475569);
-  static const Color textSubtitle = Color(0xFF64748B);
-  static const Color textTertiary = Color(0xFF94A3B8);
+  static const Color textPrimary = ObsidianColors.textPrimary;
+  static const Color textSecondary = ObsidianColors.textSecondary;
+  static const Color textSubtitle = ObsidianColors.textMuted;
+  static const Color textTertiary = ObsidianColors.textMuted;
 
-  // Switches / Controls
-  static const Color trackInactive = Color(0xFFE2E8F0);
+  static const Color trackInactive = ObsidianColors.surfaceElevated;
 
-  // Semantic Status Tints
-  static const Color success = Color(0xFF047857);
-  static const Color successBadge = Color(0xFFECFDF5);
-  static const Color successDark = Color(0xFF047857);
+  static const Color success = ObsidianColors.sage;
+  static const Color successBadge = ObsidianColors.sageTint;
+  static const Color successDark = ObsidianColors.sageBright;
 
-  static const Color warning = Color(0xFFB45309);
-  static const Color warningBadge = Color(0xFFFFFBEB);
-  static const Color warningDark = Color(0xFFB45309);
+  static const Color warning = ObsidianColors.amber;
+  static const Color warningBadge = ObsidianColors.amberTint;
+  static const Color warningDark = ObsidianColors.amber;
 
-  static const Color danger = Color(0xFFB91C1C);
-  static const Color dangerBadge = Color(0xFFFEF2F2);
-  static const Color dangerDark = Color(0xFFB91C1C);
+  static const Color danger = ObsidianColors.coral;
+  static const Color dangerBadge = ObsidianColors.coralTint;
+  static const Color dangerDark = ObsidianColors.coral;
 
-  // Restrained Category Accent Colors
-  static const Color catMicrocontroller = Color(0xFF2563EB);
-  static const Color catSensor = Color(0xFF047857);
-  static const Color catActuator = Color(0xFF6D28D9);
-  static const Color catCommunication = Color(0xFF0E7490);
-  static const Color catPower = Color(0xFFB45309);
-  static const Color catDisplay = Color(0xFFBE185D);
-  static const Color catPassives = Color(0xFF475569);
-  static const Color catMisc = Color(0xFF4338CA);
+  static const Color catMicrocontroller = ObsidianColors.catMicrocontroller;
+  static const Color catSensor = ObsidianColors.catSensor;
+  static const Color catActuator = ObsidianColors.catActuator;
+  static const Color catCommunication = ObsidianColors.catCommunication;
+  static const Color catPower = ObsidianColors.catPower;
+  static const Color catDisplay = ObsidianColors.catDisplay;
+  static const Color catPassives = ObsidianColors.catPassives;
+  static const Color catMisc = ObsidianColors.catMisc;
 }

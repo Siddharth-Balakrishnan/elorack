@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import '../core/constants/app_colors.dart';
+import '../core/theme/obsidian_colors.dart';
+import '../core/theme/obsidian_typography.dart';
 
-/// Clean 2-option modal sheet triggered by the central bottom-nav '+' button.
+/// Concise Obsidian Studio Quick Add bottom sheet triggered by the header '+' button.
 class QuickAddSheet extends StatelessWidget {
   final VoidCallback onAddComponent;
   final VoidCallback onAddProject;
@@ -39,42 +40,56 @@ class QuickAddSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        color: ObsidianColors.surfacePrimary,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+        border: Border(
+          top: BorderSide(color: ObsidianColors.outline, width: 1),
+          left: BorderSide(color: ObsidianColors.outline, width: 1),
+          right: BorderSide(color: ObsidianColors.outline, width: 1),
+        ),
       ),
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Center(
                 child: Container(
-                  width: 36,
+                  width: 38,
                   height: 4,
                   margin: const EdgeInsets.only(bottom: 18),
                   decoration: BoxDecoration(
-                    color: AppColors.trackInactive,
+                    color: ObsidianColors.outlineStrong,
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
               ),
               Text(
                 'Quick Add',
-                style: Theme.of(context).textTheme.headlineMedium,
+                style: ObsidianTypography.sans(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  color: ObsidianColors.textPrimary,
+                  letterSpacing: -0.4,
+                ),
               ),
               const SizedBox(height: 12),
               _buildOption(
                 icon: Icons.memory_rounded,
+                tint: ObsidianColors.sageTint,
+                iconColor: ObsidianColors.sage,
                 title: 'Add Component',
                 subtitle: 'Catalog a new part with SKU, bin, and specs',
                 onTap: onAddComponent,
               ),
-              const Divider(height: 1),
+              const Divider(height: 1, color: ObsidianColors.outlineSubtle),
               _buildOption(
                 icon: Icons.folder_outlined,
+                tint: ObsidianColors.sandTint,
+                iconColor: ObsidianColors.sand,
                 title: 'New Project',
                 subtitle: 'Start a hardware build to track allocations',
                 onTap: onAddProject,
@@ -88,25 +103,31 @@ class QuickAddSheet extends StatelessWidget {
 
   Widget _buildOption({
     required IconData icon,
+    required Color tint,
+    required Color iconColor,
     required String title,
     required String subtitle,
     required VoidCallback onTap,
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(14),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
         child: Row(
           children: [
             Container(
-              width: 40,
-              height: 40,
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
-                color: AppColors.primaryLight,
-                borderRadius: BorderRadius.circular(11),
+                color: tint,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: iconColor.withValues(alpha: 0.25),
+                  width: 1,
+                ),
               ),
-              child: Icon(icon, color: AppColors.primary, size: 20),
+              child: Icon(icon, color: iconColor, size: 22),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -115,17 +136,18 @@ class QuickAddSheet extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
-                      fontSize: 15,
+                    style: ObsidianTypography.sans(
+                      fontSize: 15.5,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+                      color: ObsidianColors.textPrimary,
                     ),
                   ),
+                  const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSubtitle,
+                    style: ObsidianTypography.sans(
+                      fontSize: 12.5,
+                      color: ObsidianColors.textSecondary,
                     ),
                   ),
                 ],
@@ -133,7 +155,7 @@ class QuickAddSheet extends StatelessWidget {
             ),
             const Icon(
               Icons.chevron_right_rounded,
-              color: AppColors.textTertiary,
+              color: ObsidianColors.textMuted,
               size: 20,
             ),
           ],

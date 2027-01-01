@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../core/constants/app_colors.dart';
+import '../core/theme/obsidian_colors.dart';
 
 enum TransactionType {
   checkout,
@@ -34,22 +34,22 @@ enum TransactionType {
       case TransactionType.audit:
         return Icons.fact_check_outlined;
       case TransactionType.intake:
-        return Icons.add_box_rounded;
+        return Icons.add_box_outlined;
     }
   }
 
   Color get color {
     switch (this) {
       case TransactionType.checkout:
-        return AppColors.warning;
+        return ObsidianColors.amber;
       case TransactionType.checkin:
-        return AppColors.success;
+        return ObsidianColors.sage;
       case TransactionType.restock:
-        return AppColors.primary;
+        return ObsidianColors.sand;
       case TransactionType.audit:
-        return AppColors.catActuator;
+        return ObsidianColors.textPrimary;
       case TransactionType.intake:
-        return AppColors.successDark;
+        return ObsidianColors.sageBright;
     }
   }
 }
@@ -114,4 +114,3 @@ class StockTransaction {
     );
   }
 }
-
