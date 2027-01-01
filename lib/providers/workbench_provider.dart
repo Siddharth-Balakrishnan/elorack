@@ -30,7 +30,81 @@ class WorkbenchProvider with ChangeNotifier {
     _projectNodes = _storage.loadProjectNodes();
     _annotations = _storage.loadAnnotations();
     _scanHistory = _storage.loadScanHistory();
+    _deduplicateRackCodesInPlace();
     notifyListeners();
+  }
+
+  /// Normalises a display code for uniqueness comparison (e.g. "Rack  E" -> "rack e").
+  static String normalizeRackCode(String raw) =>
+      raw.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+  /// Excel-style column letter sequence: 0->A, 25->Z, 26->AA, 27->AB...
+  static String _indexToLetters(int index) {
+    var n = index;
+    final sb = StringBuffer();
+    while (n >= 0) {
+      sb.writeCharCode(65 + (n % 26));
+      n = (n ~/ 26) - 1;
+    }
+    return sb.toString().split('').reversed.join();
+  }
+
+  /// Computes the next unused display code (Rack A..Z, Rack AA, Rack AB, ...).
+  String nextAvailableRackCode() {
+    final used = {for (final r in _racks) normalizeRackCode(r.code)};
+    var idx = 0;
+    while (true) {
+      final candidate = 'Rack ${_indexToLetters(idx)}';
+      if (!used.contains(normalizeRackCode(candidate))) {
+        return candidate;
+      }
+      idx++;
+    }
+  }
+
+  bool isRackCodeTaken(String code, {String? excludeRackId}) {
+    final norm = normalizeRackCode(code);
+    if (norm.isEmpty) return false;
+    final excl = excludeRackId?.trim().toLowerCase();
+    return _racks.any((r) =>
+        (excl == null || r.rackId.toLowerCase() != excl) &&
+        normalizeRackCode(r.code) == norm);
+  }
+
+  /// Safe migration: resolves duplicate display codes (e.g. two "Rack E"s)
+  /// without changing stable internal `rackId` values or component links.
+  void _deduplicateRackCodesInPlace() {
+    final seen = <String>{};
+    var changed = false;
+    final updated = <RackLayout>[];
+    for (final r in _racks) {
+      final norm = normalizeRackCode(r.code);
+      if (seen.add(norm)) {
+        updated.add(r);
+      } else {
+        // Assign next available unique display code while keeping rackId intact
+        var idx = 0;
+        String nextCode;
+        while (true) {
+          nextCode = 'Rack ${_indexToLetters(idx)}';
+          final nextNorm = normalizeRackCode(nextCode);
+          if (!seen.contains(nextNorm) &&
+              !_racks.any((other) =>
+                  other.rackId != r.rackId &&
+                  normalizeRackCode(other.code) == nextNorm)) {
+            break;
+          }
+          idx++;
+        }
+        seen.add(normalizeRackCode(nextCode));
+        updated.add(r.copyWith(code: nextCode));
+        changed = true;
+      }
+    }
+    if (changed) {
+      _racks = updated;
+      _storage.saveRacks(_racks);
+    }
   }
 
   List<RackLayout> get racks => List.unmodifiable(_racks);
@@ -116,7 +190,8 @@ class WorkbenchProvider with ChangeNotifier {
     }
   }
 
-  /// Creates a new explicit physical storage rack with a stable persisted ID.
+  /// Creates a new explicit physical storage rack with a stable persisted ID
+  /// and strictly unique normalized display code.
   Future<RackLayout> createRack({
     required String code,
     required String name,
@@ -124,7 +199,10 @@ class WorkbenchProvider with ChangeNotifier {
     double? x,
     double? y,
   }) async {
-    final cleanCode = code.trim().isEmpty ? 'Rack' : code.trim();
+    final cleanCode = code.trim().isEmpty ? nextAvailableRackCode() : code.trim();
+    if (isRackCodeTaken(cleanCode)) {
+      throw Exception('Rack identifier "$cleanCode" is already in use.');
+    }
     final cleanName = name.trim().isEmpty ? 'Storage' : name.trim();
     final slugBase = cleanCode
         .toLowerCase()
@@ -162,10 +240,14 @@ class WorkbenchProvider with ChangeNotifier {
     required String name,
   }) async {
     final norm = rackId.trim().toLowerCase();
+    final cleanCode = code.trim();
+    if (cleanCode.isNotEmpty && isRackCodeTaken(cleanCode, excludeRackId: norm)) {
+      throw Exception('Rack identifier "$cleanCode" is already in use.');
+    }
     final idx = _racks.indexWhere((r) => r.rackId.toLowerCase() == norm);
     if (idx != -1) {
       _racks[idx] = _racks[idx].copyWith(
-        code: code.trim().isEmpty ? _racks[idx].code : code.trim(),
+        code: cleanCode.isEmpty ? _racks[idx].code : cleanCode,
         name: name.trim().isEmpty ? _racks[idx].name : name.trim(),
       );
       await _storage.saveRacks(_racks);
@@ -196,7 +278,7 @@ class WorkbenchProvider with ChangeNotifier {
       final letter = rackId.replaceFirst('rack-', '').toUpperCase();
       _racks.add(RackLayout(
         rackId: rackId,
-        code: letter.length == 1 ? 'Rack $letter' : 'Rack',
+        code: letter.length == 1 ? 'Rack $letter' : nextAvailableRackCode(),
         name: 'Storage',
         x: x,
         y: y,
@@ -204,8 +286,8 @@ class WorkbenchProvider with ChangeNotifier {
         isPinned: pin,
       ));
     }
-    await _storage.saveRacks(_racks);
     notifyListeners();
+    await _storage.saveRacks(_racks);
   }
 
   Future<void> moveProjectNode(
@@ -226,8 +308,8 @@ class WorkbenchProvider with ChangeNotifier {
         isPinned: pin,
       ));
     }
-    await _storage.saveProjectNodes(_projectNodes);
     notifyListeners();
+    await _storage.saveProjectNodes(_projectNodes);
   }
 
   Future<void> unpinProjectNode(String projectId) async {

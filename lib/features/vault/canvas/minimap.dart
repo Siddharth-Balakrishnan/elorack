@@ -28,23 +28,44 @@ class WorkbenchMinimap extends StatelessWidget {
     required this.onFitToView,
   });
 
-  void _handleTouch(Offset localPos) {
-    final scale = math.min(
-      (width - 12) / worldSize.width,
-      (height - 12) / worldSize.height,
+  (Offset, Size) _contentBounds() {
+    var minX = double.infinity;
+    var minY = double.infinity;
+    var maxX = double.negativeInfinity;
+    var maxY = double.negativeInfinity;
+    for (final r in [...rackRects.values, ...projectRects.values]) {
+      minX = math.min(minX, r.left);
+      minY = math.min(minY, r.top);
+      maxX = math.max(maxX, r.right);
+      maxY = math.max(maxY, r.bottom);
+    }
+    if (!minX.isFinite) return (worldOrigin, worldSize);
+    const pad = 60.0;
+    return (
+      Offset(minX - pad, minY - pad),
+      Size((maxX - minX) + pad * 2, (maxY - minY) + pad * 2),
     );
-    final drawW = worldSize.width * scale;
-    final drawH = worldSize.height * scale;
+  }
+
+  void _handleTouch(Offset localPos) {
+    final (origin, size) = _contentBounds();
+    final scale = math.min(
+      (width - 12) / size.width,
+      (height - 12) / size.height,
+    );
+    final drawW = size.width * scale;
+    final drawH = size.height * scale;
     final ox = (width - drawW) / 2;
     final oy = (height - drawH) / 2;
 
-    final lx = ((localPos.dx - ox) / scale).clamp(0.0, worldSize.width);
-    final ly = ((localPos.dy - oy) / scale).clamp(0.0, worldSize.height);
-    onPanToWorldCenter(Offset(lx, ly) + worldOrigin);
+    final lx = ((localPos.dx - ox) / scale).clamp(0.0, size.width);
+    final ly = ((localPos.dy - oy) / scale).clamp(0.0, size.height);
+    onPanToWorldCenter(Offset(lx, ly) + origin);
   }
 
   @override
   Widget build(BuildContext context) {
+    final (origin, size) = _contentBounds();
     return Container(
       width: width,
       height: height,
@@ -71,8 +92,8 @@ class WorkbenchMinimap extends StatelessWidget {
                 borderRadius: BorderRadius.circular(13),
                 child: CustomPaint(
                   painter: _MinimapPainter(
-                    worldOrigin: worldOrigin,
-                    worldSize: worldSize,
+                    worldOrigin: origin,
+                    worldSize: size,
                     viewportInWorld: viewportInWorld,
                     rackRects: rackRects,
                     projectRects: projectRects,

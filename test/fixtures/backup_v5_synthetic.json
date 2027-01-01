@@ -1,0 +1,91 @@
+{
+  "app": "EloRack",
+  "schemaVersion": 5,
+  "exportedAt": "2027-01-01T12:00:00.000Z",
+  "totalComponents": 3,
+  "components": [
+    {
+      "id": "fx-esp32",
+      "name": "ESP32-WROOM-32D",
+      "sku": "MCU-FX-001",
+      "subtitle": "Wi-Fi & BLE module",
+      "category": "microcontrollers",
+      "totalQuantity": 10,
+      "inUseQuantity": 3,
+      "lowStockThreshold": 3,
+      "physicalLocation": "Bin A1 · S1",
+      "rackId": "rack-a",
+      "specs": {},
+      "tags": ["wifi", "ble"],
+      "createdAt": "2027-01-01T10:00:00.000Z",
+      "updatedAt": "2027-01-01T10:00:00.000Z"
+    },
+    {
+      "id": "fx-l298p",
+      "name": "L298P",
+      "sku": "ACT-FX-002",
+      "subtitle": "",
+      "category": "actuators",
+      "totalQuantity": 4,
+      "inUseQuantity": 0,
+      "lowStockThreshold": 2,
+      "physicalLocation": "Bin C1 · S1",
+      "rackId": "rack-c",
+      "specs": {},
+      "tags": ["nfc", "rfid"],
+      "datasheetUrl": "https://www.nxp.com/docs/en/data-sheet/PN532_C1.pdf",
+      "createdAt": "2027-01-01T10:00:00.000Z",
+      "updatedAt": "2027-01-01T10:00:00.000Z"
+    },
+    {
+      "id": "fx-oled",
+      "name": "SSD1306 OLED Display",
+      "sku": "DSP-FX-003",
+      "subtitle": "0.96 inch I2C OLED",
+      "category": "displays",
+      "totalQuantity": 5,
+      "inUseQuantity": 0,
+      "lowStockThreshold": 2,
+      "physicalLocation": "Drawer 1",
+      "rackId": "unassigned",
+      "specs": {},
+      "tags": ["display", "oled"],
+      "createdAt": "2027-01-01T10:00:00.000Z",
+      "updatedAt": "2027-01-01T10:00:00.000Z"
+    }
+  ],
+  "projects": [
+    {
+      "id": "fx-proj-1",
+      "name": "Synthetic Sensor Node",
+      "description": "Anonymized CI test project",
+      "categoryIconKey": "iot",
+      "status": "inProgress",
+      "priority": "medium",
+      "completionPercent": 50,
+      "healthScore": 100,
+      "teamMembers": ["Engineer A"],
+      "allocations": [
+        { "componentId": "fx-esp32", "quantity": 2 }
+      ],
+      "createdAt": "2027-01-01T10:00:00.000Z",
+      "updatedAt": "2027-01-01T10:00:00.000Z"
+    }
+  ],
+  "transactions": [],
+  "orders": [],
+  "racks": [
+    { "rackId": "rack-a", "code": "Rack A", "name": "Microcontrollers", "x": 20, "y": 44, "variant": 0, "isPinned": true },
+    { "rackId": "rack-c", "code": "Rack C", "name": "Actuators", "x": 334, "y": 44, "variant": 2, "isPinned": false }
+  ],
+  "projectNodes": [
+    { "projectId": "fx-proj-1", "x": 640, "y": 120, "isPinned": false }
+  ],
+  "annotations": [],
+  "settings": {
+    "showProjects": true,
+    "avatarVariant": 6,
+    "currencyCode": "INR",
+    "currencySymbol": "₹"
+  }
+}

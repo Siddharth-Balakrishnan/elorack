@@ -56,13 +56,27 @@ class ExportService {
   static String exportAsCsv(
     List<HardwareComponent> components, {
     String currencyCode = 'INR',
+    List<RackLayout> racks = const [],
   }) {
+    final rackMap = {for (final r in racks) r.rackId.toLowerCase(): r};
     final buffer = StringBuffer();
     buffer.writeln(
-      'ID,Name,SKU,Category,Total Quantity,In Use,Available,Low Stock Threshold,Location,Procurement Tracked,Vendor,Unit Price ($currencyCode),Datasheet URL,Pinout URL,Tags,Specs',
+      'ID,Name,SKU,Category,Total Quantity,In Use,Available,Low Stock Threshold,Location,Rack ID,Rack Name,Procurement Tracked,Vendor,Unit Price ($currencyCode),Datasheet URL,Pinout URL,Tags,Specs',
     );
 
     for (final c in components) {
+      final effRackId = c.rackId?.trim().isNotEmpty == true
+          ? c.rackId!.trim().toLowerCase()
+          : c.effectiveRackId;
+      final rackObj = rackMap[effRackId];
+      final rackIdOut = c.rackId == 'unassigned'
+          ? 'unassigned'
+          : effRackId;
+      final rackName = rackObj != null
+          ? (c.rackId == null
+              ? '${rackObj.code} - ${rackObj.name} (inferred)'
+              : '${rackObj.code} - ${rackObj.name}')
+          : (c.rackId == 'unassigned' ? 'Unassigned' : 'Inferred ($effRackId)');
       final row = [
         _escapeCsv(c.id),
         _escapeCsv(c.name),
@@ -73,6 +87,8 @@ class ExportService {
         c.availableQuantity.toString(),
         c.lowStockThreshold.toString(),
         _escapeCsv(c.physicalLocation),
+        _escapeCsv(rackIdOut),
+        _escapeCsv(rackName),
         c.isProcurementTracked.toString(),
         _escapeCsv(c.vendor ?? ''),
         c.unitPrice?.toStringAsFixed(2) ?? '',

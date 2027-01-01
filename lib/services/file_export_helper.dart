@@ -71,12 +71,20 @@ class FileExportHelper {
     return null;
   }
 
-  /// Opens a user-selected local image via Android SAF (no broad storage
-  /// permissions) and returns a temporary readable file path for offline
-  /// barcode/QR decoding. Caller should delete the temp file when finished.
+  /// Opens the native Android document/file browser (`ACTION_OPEN_DOCUMENT`)
+  /// for selecting an image file without broad storage permissions.
   static Future<String?> pickImagePath() async {
     if (!kIsWeb && Platform.isAndroid) {
       return _channel.invokeMethod<String>('pickImageFile');
+    }
+    return null;
+  }
+
+  /// Opens the native Android Photo Gallery / Photo Picker (`ACTION_PICK_IMAGES`
+  /// on API 33+, `ACTION_PICK` fallback below) distinct from the Files browser.
+  static Future<String?> pickPhotoFromGalleryPath() async {
+    if (!kIsWeb && Platform.isAndroid) {
+      return _channel.invokeMethod<String>('pickPhotoFromGallery');
     }
     return null;
   }

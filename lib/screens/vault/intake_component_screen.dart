@@ -13,7 +13,6 @@ import '../../providers/catalogue_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/inventory_provider.dart';
 import '../../providers/workbench_provider.dart';
-import '../../services/spec_dictionary_service.dart';
 import '../../widgets/catalogue_picker_sheet.dart';
 import '../../widgets/glass_background.dart';
 import '../../widgets/glass_card.dart';
@@ -24,6 +23,9 @@ import '../../widgets/spec_value_editor.dart';
 class IntakeComponentScreen extends StatefulWidget {
   final String? editComponentId;
   final String? initialSku;
+
+  /// Optional deterministic SKU numeric seed for repeatable tests.
+  static int? debugDeterministicSkuSeed;
 
   const IntakeComponentScreen({
     super.key,
@@ -59,6 +61,12 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
   String? _selectedAssetId;
   bool _saveAsCustomCatalogueEntry = false;
   bool _suppressInlineSuggestions = false;
+  String? _appliedCatalogueId;
+  String _lastAppliedSubtitle = '';
+  String _lastAppliedDatasheet = '';
+  String _lastAppliedPinout = '';
+  String _lastAppliedTags = '';
+  String _lastAppliedSku = '';
 
   @override
   void initState() {
@@ -66,7 +74,7 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
     _nameController = TextEditingController();
     _skuController = TextEditingController(text: widget.initialSku ?? '');
     _subtitleController = TextEditingController();
-    _locationController = TextEditingController(text: 'Bin A1 · S1');
+    _locationController = TextEditingController();
     _lowStockController = TextEditingController(text: '5');
     _vendorController = TextEditingController();
     _unitPriceController = TextEditingController();
@@ -161,52 +169,7 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
       }
 
       setState(() {
-        _nameController.text = entry.name;
-        _subtitleController.text = entry.description ?? '';
-        _selectedCategory = entry.resolvedCategory;
-        _selectedAssetId = entry.hardwareAssetId;
-        _saveAsCustomCatalogueEntry = false;
-        if (entry.datasheetUrl != null) {
-          _datasheetController.text = entry.datasheetUrl!;
-        }
-        if (entry.pinoutUrl != null) {
-          _pinoutController.text = entry.pinoutUrl!;
-        }
-        if (entry.suggestedTags.isNotEmpty) {
-          _tagsController.text = entry.suggestedTags.join(', ');
-        }
-        for (final pair in _specControllers) {
-          pair.key.dispose();
-          pair.value.dispose();
-        }
-        _specControllers.clear();
-        for (final sp in entry.specifications.entries) {
-          if (sp.value.trim().isNotEmpty) {
-            _specControllers.add(
-              MapEntry(
-                TextEditingController(text: sp.key),
-                TextEditingController(text: sp.value),
-              ),
-            );
-          }
-        }
-        if (entry.package != null && entry.package!.trim().isNotEmpty) {
-          _specControllers.add(
-            MapEntry(
-              TextEditingController(text: 'Package'),
-              TextEditingController(text: entry.package!),
-            ),
-          );
-        }
-        if (entry.footprint != null && entry.footprint!.trim().isNotEmpty) {
-          _specControllers.add(
-            MapEntry(
-              TextEditingController(text: 'Footprint'),
-              TextEditingController(text: entry.footprint!),
-            ),
-          );
-        }
-        _generateSku();
+        _applyCatalogueEntry(entry, forceReplace: true);
       });
     } else if (result.customName != null && result.customName!.isNotEmpty) {
       setState(() {
@@ -216,20 +179,123 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
     }
   }
 
+  void _applyCatalogueEntry(dynamic entry, {bool forceReplace = false}) {
+    final prevSubtitle = _subtitleController.text.trim();
+    final prevDatasheet = _datasheetController.text.trim();
+    final prevPinout = _pinoutController.text.trim();
+    final prevTags = _tagsController.text.trim();
+
+    final subtitleOwnedByPrev =
+        prevSubtitle.isEmpty || prevSubtitle == _lastAppliedSubtitle;
+    final datasheetOwnedByPrev =
+        prevDatasheet.isEmpty || prevDatasheet == _lastAppliedDatasheet;
+    final pinoutOwnedByPrev =
+        prevPinout.isEmpty || prevPinout == _lastAppliedPinout;
+    final tagsOwnedByPrev =
+        prevTags.isEmpty || prevTags == _lastAppliedTags;
+    final skuOwnedByPrev =
+        _skuController.text.trim().isEmpty ||
+            _skuController.text.trim() == _lastAppliedSku;
+
+    _appliedCatalogueId = entry.id as String;
+    _nameController.text = entry.name as String;
+    _selectedCategory = entry.resolvedCategory as ComponentCategory;
+    _selectedAssetId = entry.hardwareAssetId as String?;
+    _saveAsCustomCatalogueEntry = false;
+    _suppressInlineSuggestions = true;
+
+    final nextSub = (entry.description as String? ?? '').trim();
+    if (forceReplace || subtitleOwnedByPrev) {
+      _subtitleController.text = nextSub;
+      _lastAppliedSubtitle = nextSub;
+    }
+    final nextDs = (entry.datasheetUrl as String? ?? '').trim();
+    if (forceReplace || datasheetOwnedByPrev) {
+      _datasheetController.text = nextDs;
+      _lastAppliedDatasheet = nextDs;
+    }
+    final nextPin = (entry.pinoutUrl as String? ?? '').trim();
+    if (forceReplace || pinoutOwnedByPrev) {
+      _pinoutController.text = nextPin;
+      _lastAppliedPinout = nextPin;
+    }
+    final nextTags = (entry.suggestedTags as List<String>).join(', ');
+    if (forceReplace || tagsOwnedByPrev) {
+      _tagsController.text = nextTags;
+      _lastAppliedTags = nextTags;
+    }
+
+    // Always replace catalogue specs cleanly when switching catalogue identity
+    for (final pair in _specControllers) {
+      pair.key.dispose();
+      pair.value.dispose();
+    }
+    _specControllers.clear();
+    final specs = entry.specifications as Map<String, String>;
+    for (final sp in specs.entries) {
+      if (sp.value.trim().isNotEmpty) {
+        _specControllers.add(
+          MapEntry(
+            TextEditingController(text: sp.key),
+            TextEditingController(text: sp.value),
+          ),
+        );
+      }
+    }
+    final pkg = (entry.package as String?)?.trim() ?? '';
+    if (pkg.isNotEmpty) {
+      _specControllers.add(
+        MapEntry(
+          TextEditingController(text: 'Package'),
+          TextEditingController(text: pkg),
+        ),
+      );
+    }
+    final fp = (entry.footprint as String?)?.trim() ?? '';
+    if (fp.isNotEmpty) {
+      _specControllers.add(
+        MapEntry(
+          TextEditingController(text: 'Footprint'),
+          TextEditingController(text: fp),
+        ),
+      );
+    }
+
+    // Recommend matching storage rack WITHOUT silently forcing Microcontrollers
+    final wb = context.read<WorkbenchProvider>();
+    final catLabel = _selectedCategory.label.toLowerCase();
+    final recRack = wb.racks
+        .where((r) => r.name.toLowerCase().contains(catLabel))
+        .firstOrNull;
+    if (recRack != null && _selectedRackId == null) {
+      _selectedRackId = recRack.rackId;
+    }
+
+    if (forceReplace || skuOwnedByPrev || _skuController.text.isEmpty) {
+      _generateSku();
+    }
+    // Reference unused field cleanly for clarity
+    assert(_appliedCatalogueId != null);
+  }
+
   void _generateSku() {
     final existingSkus = context
         .read<InventoryProvider>()
         .components
         .map((c) => c.sku.toUpperCase())
         .toSet();
-    final prefix = _selectedCategory.name.substring(0, 3).toUpperCase();
-    var suffix = 100 + (DateTime.now().millisecondsSinceEpoch % 900);
+    final prefix = _selectedCategory.shortLabel.toUpperCase();
+    var suffix = 100 +
+        ((IntakeComponentScreen.debugDeterministicSkuSeed ??
+                DateTime.now().millisecondsSinceEpoch) %
+            900);
     var candidate = '$prefix-$suffix';
     while (existingSkus.contains(candidate.toUpperCase())) {
       suffix++;
       candidate = '$prefix-$suffix';
     }
     _skuController.text = candidate;
+    _lastAppliedSku = candidate;
   }
 
   Future<void> _showQuantityInputDialog() async {
@@ -762,47 +828,7 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                                 InkWell(
                                   onTap: () {
                                     setState(() {
-                                      _nameController.text = entry.name;
-                                      _selectedCategory = entry.resolvedCategory;
-                                      _selectedAssetId = entry.hardwareAssetId;
-                                      _saveAsCustomCatalogueEntry = false;
-                                      _suppressInlineSuggestions = true;
-                                      if (_subtitleController.text.trim().isEmpty &&
-                                          entry.description != null) {
-                                        _subtitleController.text =
-                                            entry.description!;
-                                      }
-                                      if (_datasheetController.text.trim().isEmpty &&
-                                          entry.datasheetUrl != null) {
-                                        _datasheetController.text =
-                                            entry.datasheetUrl!;
-                                      }
-                                      if (_pinoutController.text.trim().isEmpty &&
-                                          entry.pinoutUrl != null) {
-                                        _pinoutController.text =
-                                            entry.pinoutUrl!;
-                                      }
-                                      if (_tagsController.text.trim().isEmpty &&
-                                          entry.suggestedTags.isNotEmpty) {
-                                        _tagsController.text =
-                                            entry.suggestedTags.join(', ');
-                                      }
-                                      final existingKeys = _specControllers
-                                          .map((p) => p.key.text.trim().toLowerCase())
-                                          .toSet();
-                                      for (final sp in entry.specifications.entries) {
-                                        final canon = SpecDictionaryService
-                                            .instance
-                                            .canonicalLabel(sp.key);
-                                        if (sp.value.trim().isNotEmpty &&
-                                            !existingKeys
-                                                .contains(canon.toLowerCase())) {
-                                          _specControllers.add(MapEntry(
-                                            TextEditingController(text: canon),
-                                            TextEditingController(text: sp.value),
-                                          ));
-                                        }
-                                      }
+                                      _applyCatalogueEntry(entry);
                                     });
                                   },
                                   child: Padding(

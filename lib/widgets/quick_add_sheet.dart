@@ -7,12 +7,14 @@ class QuickAddSheet extends StatelessWidget {
   final VoidCallback onAddComponent;
   final VoidCallback onAddProject;
   final VoidCallback? onNewOrder;
+  final VoidCallback? onNewRack;
 
   const QuickAddSheet({
     super.key,
     required this.onAddComponent,
     required this.onAddProject,
     this.onNewOrder,
+    this.onNewRack,
   });
 
   static Future<void> show(
@@ -20,6 +22,7 @@ class QuickAddSheet extends StatelessWidget {
     required VoidCallback onAddComponent,
     required VoidCallback onAddProject,
     VoidCallback? onNewOrder,
+    VoidCallback? onNewRack,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -39,6 +42,12 @@ class QuickAddSheet extends StatelessWidget {
             ? () {
                 Navigator.pop(ctx);
                 onNewOrder();
+              }
+            : null,
+        onNewRack: onNewRack != null
+            ? () {
+                Navigator.pop(ctx);
+                onNewRack();
               }
             : null,
       ),
@@ -112,6 +121,17 @@ class QuickAddSheet extends StatelessWidget {
                   title: 'New Order / Purchase',
                   subtitle: 'Track incoming deliveries or record offline buys',
                   onTap: onNewOrder!,
+                ),
+              ],
+              if (onNewRack != null) ...[
+                const Divider(height: 1, color: ObsidianColors.outlineSubtle),
+                _buildOption(
+                  icon: Icons.view_in_ar_outlined,
+                  tint: ObsidianColors.sandTint,
+                  iconColor: ObsidianColors.sand,
+                  title: 'New Rack / Manage Racks',
+                  subtitle: 'Create, rename, or reorganize physical racks',
+                  onTap: onNewRack!,
                 ),
               ],
             ],

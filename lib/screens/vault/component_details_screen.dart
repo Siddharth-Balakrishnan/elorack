@@ -20,11 +20,16 @@ import '../../core/widgets/studio_selectors.dart';
 import '../../features/vault/widgets/annotation_editor_sheet.dart';
 import '../../models/hardware_component.dart';
 import '../../models/workbench_layout.dart';
+import '../../providers/catalogue_provider.dart';
 import '../../providers/inventory_provider.dart';
 import '../../providers/procurement_provider.dart';
 import '../../providers/project_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/workbench_provider.dart';
+import '../../widgets/catalogue_metadata_sheet.dart';
+import '../../widgets/catalogue_picker_sheet.dart';
+import '../../widgets/location_editor_sheet.dart';
+import '../../widgets/rack_management_sheet.dart';
 import '../../widgets/return_part_sheet.dart';
 import '../../widgets/spec_picker_sheet.dart';
 import '../../widgets/spec_value_editor.dart';
@@ -375,6 +380,33 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
     );
   }
 
+  Future<void> _openCatalogueRefresh(HardwareComponent comp) async {
+    final catalogue = context.read<CatalogueProvider>();
+    await catalogue.ensureLoaded();
+    if (!mounted) return;
+    final picked = await CataloguePickerSheet.show(
+      context,
+      initialQuery: comp.name,
+      title: 'Relink Catalogue Entry',
+    );
+    final entry = picked?.entry;
+    if (entry == null || !mounted) return;
+
+    final updated = await CatalogueMetadataSheet.show(
+      context,
+      component: comp,
+      entry: entry,
+    );
+    if (updated == null || !mounted) return;
+    await context.read<InventoryProvider>().updateComponent(updated);
+    if (mounted) {
+      StudioFeedback.success(
+        context,
+        'Catalogue metadata refreshed for ${comp.name}.',
+      );
+    }
+  }
+
   Future<void> _showDeleteDialog(HardwareComponent comp) async {
     final confirmed = await StudioConfirmDialog.show(
       context,
@@ -469,6 +501,9 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
                       case 'edit':
                         context.push('/component/${comp.id}/edit');
                         break;
+                      case 'refresh_catalogue':
+                        _openCatalogueRefresh(comp);
+                        break;
                       case 'checkout':
                         context.push('/checkout?componentId=${comp.id}');
                         break;
@@ -501,6 +536,10 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
                   },
                   itemBuilder: (_) => [
                     const PopupMenuItem(value: 'edit', child: Text('Full Edit Form')),
+                    const PopupMenuItem(
+                      value: 'refresh_catalogue',
+                      child: Text('Refresh Catalogue Metadata'),
+                    ),
                     if (comp.availableQuantity > 0)
                       const PopupMenuItem(
                         value: 'checkout',
@@ -1018,12 +1057,160 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
         ],
         const SizedBox(height: 10),
 
-        // Location Row
+        // Storage Rack Row (explicit, separate from Bin/Shelf Location)
+        Builder(builder: (ctx) {
+          final wb = ctx.watch<WorkbenchProvider>();
+          final inv = ctx.watch<InventoryProvider>();
+          final allRacks = wb.resolveRacksForComponents(inv.components)
+            ..sort((a, b) => a.code.compareTo(b.code));
+          final currentRackId = comp.effectiveRackId;
+          final currentRack = allRacks
+              .where((r) => r.rackId == currentRackId)
+              .firstOrNull;
+          final rackLabel = currentRack != null
+              ? '${currentRack.code} · ${currentRack.name}'
+              : (comp.rackId == null ? 'Unassigned' : currentRackId);
+
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _rowContainer(
+              icon: Icons.view_in_ar_outlined,
+              label: 'Rack',
+              trailing: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () async {
+                  final picked = await StudioSelectSheet.show<String>(
+                    context,
+                    title: 'Move to Storage Rack',
+                    subtitle: 'Moves component immediately without changing stock',
+                    selectedValue: comp.rackId == null
+                        ? '__unassigned__'
+                        : currentRackId,
+                    options: [
+                      ...allRacks.map((r) => StudioOption(
+                            value: r.rackId,
+                            label: '${r.code} — ${r.name}',
+                            icon: Icons.view_in_ar_outlined,
+                            color: ObsidianColors.sand,
+                          )),
+                      const StudioOption(
+                        value: '__unassigned__',
+                        label: 'Unassigned (auto from bin)',
+                        icon: Icons.remove_circle_outline_rounded,
+                        color: ObsidianColors.textMuted,
+                      ),
+                    ],
+                    footerActionLabel: 'Create New Rack',
+                    onFooterAction: () async {
+                      final created =
+                          await RackManagementSheet.showCreateOrEditDialog(
+                        context,
+                      );
+                      if (created != null && mounted) {
+                        await inv.updateComponent(
+                          comp.copyWith(rackId: created.rackId),
+                        );
+                        if (mounted) {
+                          StudioFeedback.success(
+                            context,
+                            'Moved ${comp.name} to ${created.code}.',
+                          );
+                        }
+                      }
+                    },
+                  );
+                  if (picked == null || !mounted) return;
+                  final nextRackId =
+                      picked == '__unassigned__' ? null : picked;
+                  await inv.updateComponent(comp.copyWith(rackId: nextRackId));
+                  if (mounted) {
+                    final destLabel = nextRackId == null
+                        ? 'Unassigned'
+                        : (allRacks
+                                .where((r) => r.rackId == nextRackId)
+                                .firstOrNull
+                                ?.code ??
+                            nextRackId);
+                    StudioFeedback.success(
+                      context,
+                      'Moved ${comp.name} to $destLabel.',
+                    );
+                  }
+                },
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: ObsidianColors.surfaceSecondary,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: ObsidianColors.outline),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 165),
+                        child: Text(
+                          rackLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ObsidianTypography.mono(
+                            fontSize: 12,
+                            color: comp.rackId != null
+                                ? ObsidianColors.sand
+                                : ObsidianColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(
+                        Icons.unfold_more_rounded,
+                        size: 16,
+                        color: ObsidianColors.textSecondary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+
+        // Location Row — opens compact dedicated LocationEditorSheet (R03.3.1)
         _rowContainer(
           icon: Icons.location_on_outlined,
           label: 'Location',
           trailing: InkWell(
-            onTap: () => context.push('/component/${comp.id}/edit'),
+            onTap: () async {
+              final inv = context.read<InventoryProvider>();
+              final wb = context.read<WorkbenchProvider>();
+              final rack = wb.getRackById(comp.effectiveRackId);
+              final rackLabel = rack != null
+                  ? '${rack.code} · ${rack.name}'
+                  : (comp.rackId == 'unassigned' ? 'Unassigned' : comp.effectiveRackId);
+              final recent = inv.components
+                  .map((c) => c.physicalLocation)
+                  .toSet()
+                  .toList()
+                ..sort();
+              final updated = await LocationEditorSheet.show(
+                context,
+                currentLocation: comp.physicalLocation,
+                rackLabel: rackLabel,
+                recentLocations: recent,
+              );
+              if (updated != null && mounted && updated != comp.physicalLocation) {
+                await inv.updateComponent(
+                  comp.copyWith(physicalLocation: updated),
+                );
+                if (mounted) {
+                  StudioFeedback.success(
+                    context,
+                    'Location updated to $updated.',
+                  );
+                }
+              }
+            },
             borderRadius: BorderRadius.circular(12),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -1044,8 +1231,8 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
                   ),
                   const SizedBox(width: 8),
                   const Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    size: 18,
+                    Icons.edit_outlined,
+                    size: 16,
                     color: ObsidianColors.textSecondary,
                   ),
                 ],

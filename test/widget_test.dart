@@ -273,12 +273,25 @@ void main() {
       expect(reloaded.scanHistory.first.isManual, isTrue);
     });
 
-    test('HardwareAssetResolver resolves exact assets and procedural PN532', () {
+    test('HardwareAssetResolver resolves flat procedural by default and retains legacy raster lookup', () {
       final esp32 =
           inventory.components.firstWhere((c) => c.sku == 'MCU-ESP32-32D');
-      final resolvedEsp = HardwareAssetResolver.resolve(esp32);
-      expect(resolvedEsp.hasRasterAsset, isTrue);
-      expect(resolvedEsp.entry!.id, equals('esp32_wroom_32d'));
+      // R03.2: unified flat procedural illustration by default
+      final flatEsp = HardwareAssetResolver.resolve(esp32);
+      expect(flatEsp.tier, equals(AssetRepresentationType.procedural));
+      expect(flatEsp.proceduralKind, equals('esp32_wroom'));
+
+      // Legacy 3D raster assets remain intact and resolvable explicitly
+      final legacyEsp = HardwareAssetResolver.resolveByFields(
+        assetId: esp32.assetId,
+        name: esp32.name,
+        sku: esp32.sku,
+        category: esp32.category,
+        tags: esp32.tags,
+        preferFlatProcedural: false,
+      );
+      expect(legacyEsp.hasRasterAsset, isTrue);
+      expect(legacyEsp.entry!.id, equals('esp32_wroom_32d'));
 
       final pn532 =
           inventory.components.firstWhere((c) => c.sku == 'COM-PN532-V3');

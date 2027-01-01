@@ -4,10 +4,11 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import '../../core/assets/hardware_asset_registry.dart';
+import '../../core/assets/hardware_asset_resolver.dart';
 import '../../core/theme/obsidian_colors.dart';
 import '../../core/theme/obsidian_tokens.dart';
 import '../../core/theme/obsidian_typography.dart';
+import '../../core/widgets/profile_avatar.dart';
 import '../../core/widgets/studio_background.dart';
 import '../../core/widgets/studio_doodles.dart';
 import '../../core/widgets/studio_feedback.dart';
@@ -22,6 +23,7 @@ import '../../providers/workbench_provider.dart';
 import '../../services/export_service.dart';
 import '../../services/file_export_helper.dart';
 import '../../widgets/edit_profile_sheet.dart';
+import '../../widgets/rack_management_sheet.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -187,6 +189,7 @@ class SettingsScreen extends StatelessWidget {
         : ExportService.exportAsCsv(
             inventory.components,
             currencyCode: settings.currencyCode,
+            racks: workbench.racks,
           );
     final fileName = ExportService.timestampedFilename(isJson: isJson, at: now);
     final byteCount = utf8.encode(data).length;
@@ -510,7 +513,7 @@ class SettingsScreen extends StatelessWidget {
     final settings = context.watch<SettingsProvider>();
     final projectProvider = context.watch<ProjectProvider>();
     final inventory = context.watch<InventoryProvider>();
-    final assetCount = HardwareAssetRegistry.instance.effectiveAssets.length;
+    final assetCount = HardwareAssetResolver.flatFamilies.length;
     final activeCount = projectProvider.activeProjectsCount;
 
     return StudioBackground(
@@ -562,17 +565,10 @@ class SettingsScreen extends StatelessWidget {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Container(
-                          width: 64,
-                          height: 64,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF332923),
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: ObsidianColors.sand.withValues(alpha: 0.28),
-                            ),
-                          ),
-                          child: const Center(child: _CatMascotIcon(size: 42)),
+                        ProfileAvatarWidget(
+                          variant: settings.avatarVariant,
+                          size: 64,
+                          borderRadius: 18,
                         ),
                         const SizedBox(width: 14),
                         Expanded(
@@ -729,7 +725,7 @@ class SettingsScreen extends StatelessWidget {
                                 ),
                               ),
                               child: Text(
-                                '$assetCount assets',
+                                '$assetCount flat',
                                 style: ObsidianTypography.mono(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w600,
@@ -1060,6 +1056,13 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         const Divider(height: 1),
                         _navRow(
+                          icon: Icons.view_in_ar_outlined,
+                          title: 'Manage Racks',
+                          subtitle: 'Create, rename, and reassign storage racks',
+                          onTap: () => RackManagementSheet.show(context),
+                        ),
+                        const Divider(height: 1),
+                        _navRow(
                           icon: Icons.local_shipping_outlined,
                           title: 'Orders & Procurement',
                           subtitle: 'Track incoming deliveries and offline buys',
@@ -1329,64 +1332,4 @@ class SettingsScreen extends StatelessWidget {
           : null,
     );
   }
-}
-
-/// Original lightweight line-art cat avatar doodle seen on the Settings reference.
-class _CatMascotIcon extends StatelessWidget {
-  final double size;
-
-  const _CatMascotIcon({this.size = 40});
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      size: Size(size, size),
-      painter: _CatMascotPainter(),
-    );
-  }
-}
-
-class _CatMascotPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.width;
-    final p = Paint()
-      ..color = ObsidianColors.sand.withValues(alpha: 0.9)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.9
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final head = Path()
-      ..moveTo(s * 0.22, s * 0.42)
-      ..lineTo(s * 0.20, s * 0.16)
-      ..lineTo(s * 0.37, s * 0.30)
-      ..quadraticBezierTo(s * 0.50, s * 0.26, s * 0.63, s * 0.30)
-      ..lineTo(s * 0.80, s * 0.16)
-      ..lineTo(s * 0.78, s * 0.42)
-      ..quadraticBezierTo(s * 0.86, s * 0.64, s * 0.70, s * 0.78)
-      ..quadraticBezierTo(s * 0.50, s * 0.88, s * 0.30, s * 0.78)
-      ..quadraticBezierTo(s * 0.14, s * 0.64, s * 0.22, s * 0.42);
-    canvas.drawPath(head, p);
-
-    final fill = Paint()..color = ObsidianColors.sand;
-    canvas.drawCircle(Offset(s * 0.38, s * 0.52), 2.1, fill);
-    canvas.drawCircle(Offset(s * 0.62, s * 0.52), 2.1, fill);
-
-    // Nose & tiny mouth
-    final mouth = Path()
-      ..moveTo(s * 0.44, s * 0.62)
-      ..quadraticBezierTo(s * 0.50, s * 0.66, s * 0.50, s * 0.59)
-      ..quadraticBezierTo(s * 0.50, s * 0.66, s * 0.56, s * 0.62);
-    canvas.drawPath(mouth, p..strokeWidth = 1.5);
-
-    // Whiskers
-    canvas.drawLine(Offset(s * 0.12, s * 0.56), Offset(s * 0.26, s * 0.58), p);
-    canvas.drawLine(Offset(s * 0.14, s * 0.64), Offset(s * 0.27, s * 0.63), p);
-    canvas.drawLine(Offset(s * 0.88, s * 0.56), Offset(s * 0.74, s * 0.58), p);
-    canvas.drawLine(Offset(s * 0.86, s * 0.64), Offset(s * 0.73, s * 0.63), p);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

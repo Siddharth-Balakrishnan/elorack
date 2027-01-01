@@ -417,9 +417,8 @@ void main() {
       expect(parsed.settings!['showProjects'], isFalse);
     });
 
-    test('Existing Rev_5 physical-device backup parses cleanly without dropping unassigned units', () {
-      final file = File('Dev_SS/Rev_5/elorack_backup_2027-01-01_15-23-16.json');
-      if (!file.existsSync()) return;
+    test('Synthetic backup with unassigned in-use unit parses cleanly without dropping it', () {
+      final file = File('test/fixtures/backup_v5_synthetic.json');
       final raw = file.readAsStringSync();
       final parsed = ExportService.parseAndValidateJson(
         raw,
@@ -428,8 +427,8 @@ void main() {
       );
       final total = parsed.components.fold(0, (s, c) => s + c.totalQuantity);
       final inUse = parsed.components.fold(0, (s, c) => s + c.inUseQuantity);
-      expect(total, 111);
-      expect(inUse, 19); // preserved instead of silently wiped!
+      expect(total, 19);
+      expect(inUse, 3); // 2 allocated + 1 unassigned preserved!
     });
   });
 

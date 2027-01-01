@@ -3,6 +3,8 @@ package com.example.elorack
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -20,6 +22,7 @@ class MainActivity : FlutterActivity() {
         private const val REQ_SAVE_FILE = 4101
         private const val REQ_OPEN_JSON = 4102
         private const val REQ_PICK_IMAGE = 4103
+        private const val REQ_PICK_PHOTO = 4104
     }
 
     private var pendingResult: MethodChannel.Result? = null
@@ -71,6 +74,21 @@ class MainActivity : FlutterActivity() {
                         }
                         startActivityForResult(intent, REQ_PICK_IMAGE)
                     }
+                    "pickPhotoFromGallery" -> {
+                        if (pendingResult != null) {
+                            result.error("BUSY", "Another file operation is in progress.", null)
+                            return@setMethodCallHandler
+                        }
+                        pendingResult = result
+                        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                                type = "image/*"
+                            }
+                        } else {
+                            Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
+                        }
+                        startActivityForResult(intent, REQ_PICK_PHOTO)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -113,7 +131,7 @@ class MainActivity : FlutterActivity() {
                     callback.error("READ_ERROR", e.localizedMessage ?: "Failed to read file.", null)
                 }
             }
-            REQ_PICK_IMAGE -> {
+            REQ_PICK_IMAGE, REQ_PICK_PHOTO -> {
                 try {
                     var ext = "jpg"
                     contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->

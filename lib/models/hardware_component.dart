@@ -154,7 +154,9 @@ class HardwareComponent {
 
   String get effectiveRackId {
     if (rackId != null && rackId!.trim().isNotEmpty) {
-      return rackId!.trim().toLowerCase();
+      final norm = rackId!.trim().toLowerCase();
+      if (norm == 'unassigned') return 'rack-unassigned';
+      return norm;
     }
     final binMatch =
         RegExp(r'bin\s*([a-z])', caseSensitive: false).firstMatch(physicalLocation);
@@ -166,7 +168,7 @@ class HardwareComponent {
     if (rackMatch != null) {
       return 'rack-${rackMatch.group(1)!.toLowerCase()}';
     }
-    return 'rack-general';
+    return 'rack-unassigned';
   }
 
   String get stockStatusLabel {

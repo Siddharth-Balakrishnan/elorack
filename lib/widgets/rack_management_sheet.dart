@@ -350,7 +350,10 @@ class _RackEditorDialogState extends State<_RackEditorDialog> {
   @override
   void initState() {
     super.initState();
-    _codeCtrl = TextEditingController(text: widget.existing?.code ?? 'Rack E');
+    final wb = context.read<WorkbenchProvider>();
+    _codeCtrl = TextEditingController(
+      text: widget.existing?.code ?? wb.nextAvailableRackCode(),
+    );
     _nameCtrl = TextEditingController(text: widget.existing?.name ?? '');
   }
 
@@ -369,20 +372,31 @@ class _RackEditorDialogState extends State<_RackEditorDialog> {
       setState(() => _error = 'Enter both rack identifier and name.');
       return;
     }
-    _saving = true;
     final workbench = context.read<WorkbenchProvider>();
-    RackLayout saved;
-    if (widget.existing != null) {
-      await workbench.updateRackMeta(
-        widget.existing!.rackId,
-        code: code,
-        name: name,
-      );
-      saved = widget.existing!.copyWith(code: code, name: name);
-    } else {
-      saved = await workbench.createRack(code: code, name: name);
+    if (workbench.isRackCodeTaken(code, excludeRackId: widget.existing?.rackId)) {
+      setState(() => _error = 'Rack identifier "$code" is already in use.');
+      return;
     }
-    if (mounted) Navigator.of(context).pop(saved);
+    _saving = true;
+    try {
+      RackLayout saved;
+      if (widget.existing != null) {
+        await workbench.updateRackMeta(
+          widget.existing!.rackId,
+          code: code,
+          name: name,
+        );
+        saved = widget.existing!.copyWith(code: code, name: name);
+      } else {
+        saved = await workbench.createRack(code: code, name: name);
+      }
+      if (mounted) Navigator.of(context).pop(saved);
+    } catch (e) {
+      _saving = false;
+      if (mounted) {
+        setState(() => _error = e.toString().replaceAll('Exception: ', ''));
+      }
+    }
   }
 
   @override

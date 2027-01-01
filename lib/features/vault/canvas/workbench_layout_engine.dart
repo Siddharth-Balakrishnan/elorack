@@ -437,11 +437,13 @@ class WorkbenchLayoutEngine {
       projectRects: projectRects,
     );
 
-    // 7. Compute dynamic world origin + size supporting arbitrary negative X/Y
-    var minX = 0.0;
-    var minY = 0.0;
-    var maxX = 960.0;
-    var maxY = 980.0;
+    // 7. Stable generous canvas origin & bounds so dragging nodes freely into
+    // negative X/Y NEVER shifts worldOrigin or jumps the viewport on release!
+    // Only expands if a node actually leaves the [-1600, 3200] envelope.
+    var minX = -1600.0;
+    var minY = -1600.0;
+    var maxX = 3200.0;
+    var maxY = 3200.0;
 
     for (final r in [
       ...rackRects.values,

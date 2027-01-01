@@ -187,26 +187,29 @@ class _ScanScreenState extends State<ScanScreen>
       if (!_bulkCodes.any((c) => c.toLowerCase() == trimmed.toLowerCase())) {
         setState(() => _bulkCodes.insert(0, trimmed));
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          duration: const Duration(milliseconds: 1200),
-          content: Text(
-            comp != null
-                ? 'Added ${comp.name} to bulk queue'
-                : 'Queued unknown code: $trimmed',
-          ),
-        ),
+      StudioFeedback.success(
+        context,
+        comp != null
+            ? 'Added ${comp.name} to bulk queue'
+            : 'Queued unknown code: $trimmed',
       );
       _isProcessing = false;
       return;
     }
 
     if (comp != null) {
-      await _safeStopCamera();
-      if (!mounted) return;
-      context.push('/component/${comp.id}').then((_) {
+      // Stop camera with a short safety timeout so a slow hardware release
+      // never blocks immediate navigation to Component Details!
+      try {
+        await _safeStopCamera().timeout(const Duration(milliseconds: 250));
+      } catch (_) {}
+      if (!mounted) {
         _isProcessing = false;
-        _syncCameraState();
+        return;
+      }
+      context.push('/component/${comp.id}').whenComplete(() {
+        _isProcessing = false;
+        if (mounted) _syncCameraState();
       });
     } else {
       _showUnknownCodeDialog(trimmed);
@@ -244,17 +247,42 @@ class _ScanScreenState extends State<ScanScreen>
 
   Future<void> _showGalleryNotice() async {
     if (_isProcessing) return;
+    final source = await StudioSelectSheet.show<String>(
+      context,
+      title: 'Scan from Image',
+      subtitle: 'Decoded 100% offline on your device',
+      searchable: false,
+      options: const [
+        StudioOption(
+          value: 'gallery',
+          label: 'Photo Gallery',
+          subtitle: 'Choose an image from device photos',
+          icon: Icons.photo_library_outlined,
+          color: ObsidianColors.sage,
+        ),
+        StudioOption(
+          value: 'files',
+          label: 'Files',
+          subtitle: 'Browse local image files & downloads',
+          icon: Icons.folder_open_rounded,
+          color: ObsidianColors.sand,
+        ),
+      ],
+    );
+    if (source == null || !mounted) return;
+
     await _safeStopCamera();
     String? tempPath;
     try {
-      tempPath = await FileExportHelper.pickImagePath();
+      tempPath = source == 'gallery'
+          ? await FileExportHelper.pickPhotoFromGalleryPath()
+          : await FileExportHelper.pickImagePath();
       if (!mounted) return;
       if (tempPath == null || tempPath.isEmpty) {
-        // User cancelled or platform has no SAF image picker
         if (!Platform.isAndroid) {
           StudioFeedback.info(
             context,
-            'Gallery image picking uses Android system picker. Use Manual Entry on desktop.',
+            '${source == 'gallery' ? 'Photo Gallery' : 'Files'} uses the native Android picker. Use Manual Entry on desktop.',
           );
         }
         return;

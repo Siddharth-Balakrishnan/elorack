@@ -54,6 +54,8 @@ class _VaultScreenState extends State<VaultScreen>
 
   bool _isArrangeMode = false;
   bool _isToolbarExpanded = false;
+  bool _isDraggingNode = false;
+  Offset? _frozenWorldOrigin;
   VaultFilterState _filter = VaultFilterState.empty;
 
   String? _selectedComponentId;
@@ -203,9 +205,34 @@ class _VaultScreenState extends State<VaultScreen>
       noteDragDeltas: _noteDragDeltas,
     );
 
-    // Keep the visible camera steady if worldOrigin shifted (e.g. dragging left of Rack A)
-    if (_initialFitDone && _lastWorldOrigin != next.worldOrigin) {
-      final delta = next.worldOrigin - _lastWorldOrigin;
+    // During an active node drag, freeze worldOrigin and NEVER mutate
+    // _txController mid-gesture so the dragged node tracks the finger smoothly.
+    final bool isDragging = _isDraggingNode && _frozenWorldOrigin != null;
+    final ResolvedWorkbenchLayout resolved = isDragging
+        ? ResolvedWorkbenchLayout(
+            racks: next.racks,
+            componentIdsByRack: next.componentIdsByRack,
+            rackRects: next.rackRects,
+            componentRects: next.componentRects,
+            projectRects: next.projectRects,
+            pinnedProjectIds: next.pinnedProjectIds,
+            pinnedRackIds: next.pinnedRackIds,
+            annotations: next.annotations,
+            procurementStickies: next.procurementStickies,
+            edges: next.edges,
+            worldOrigin: _frozenWorldOrigin!,
+            worldSize: Size(
+              math.max(next.worldSize.width, 1600),
+              math.max(next.worldSize.height, 1600),
+            ),
+          )
+        : next;
+
+    // Only rebase & compensate viewport translation when NOT actively dragging
+    if (!isDragging &&
+        _initialFitDone &&
+        _lastWorldOrigin != resolved.worldOrigin) {
+      final delta = resolved.worldOrigin - _lastWorldOrigin;
       final cur = _txController.value;
       final scale = cur.getMaxScaleOnAxis();
       final shifted = cur.clone()
@@ -215,10 +242,10 @@ class _VaultScreenState extends State<VaultScreen>
       _txController.value = shifted;
       _txController.addListener(_onTransformChanged);
     }
-    _lastWorldOrigin = next.worldOrigin;
+    _lastWorldOrigin = resolved.worldOrigin;
     _cachedLayoutKey = key;
-    _cachedLayout = next;
-    return next;
+    _cachedLayout = resolved;
+    return resolved;
   }
 
   @override
@@ -448,10 +475,19 @@ class _VaultScreenState extends State<VaultScreen>
     List<HardwareComponent> components,
     List<HardwareProject> projects,
   ) async {
+    // Ensure no stale drag/animation locks block repeated Auto Arrange calls
+    _animController.stop();
+    _isDraggingNode = false;
+    _frozenWorldOrigin = null;
+    _rackDragDeltas.clear();
+    _projDragDeltas.clear();
+    _noteDragDeltas.clear();
+
     var resetPins = false;
     if (workbench.hasPinnedNodes) {
       final choice = await showDialog<String>(
         context: context,
+        useRootNavigator: true,
         builder: (ctx) => AlertDialog(
           title: const Text('Auto Arrange'),
           content: const Text(
@@ -469,7 +505,7 @@ class _VaultScreenState extends State<VaultScreen>
           ],
         ),
       );
-      if (choice == null) return;
+      if (choice == null || !mounted) return;
       resetPins = choice == 'reset';
     }
 
@@ -485,7 +521,11 @@ class _VaultScreenState extends State<VaultScreen>
       arrangedProjects,
       resetPins: resetPins,
     );
-    _cachedLayoutKey = null;
+    if (!mounted) return;
+    setState(() {
+      _cachedLayoutKey = null;
+      _cachedLayout = null;
+    });
     if (context.mounted) {
       StudioFeedback.success(
         context,
@@ -493,12 +533,19 @@ class _VaultScreenState extends State<VaultScreen>
             ? 'All racks and projects reset cleanly.'
             : 'Workbench auto-arranged cleanly.',
       );
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        final next = _cachedLayout;
-        if (next != null) _fitToView(next);
-      });
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final fresh = WorkbenchLayoutEngine.compute(
+        components: components,
+        projects: projects,
+        preferredRacks: workbench.racks,
+        preferredProjectNodes: workbench.projectNodes,
+        userAnnotations: workbench.annotations,
+        pendingOrders: const [],
+      );
+      _fitToView(fresh);
+    });
   }
 
   void _showProjectActionsSheet(
@@ -1027,11 +1074,12 @@ class _VaultScreenState extends State<VaultScreen>
                         child: InkWell(
                           borderRadius: BorderRadius.circular(12),
                           onTap: () => QuickAddSheet.show(
-                            context,
-                            onAddComponent: () => context.push('/component/new'),
-                            onAddProject: () => context.push('/project/new'),
-                            onNewOrder: () => context.push('/orders/new'),
-                          ),
+                          context,
+                          onAddComponent: () => context.push('/component/new'),
+                          onAddProject: () => context.push('/project/new'),
+                          onNewOrder: () => context.push('/orders/new'),
+                          onNewRack: () => RackManagementSheet.show(context),
+                        ),
                           child: const SizedBox(
                             width: 38,
                             height: 38,
@@ -1254,11 +1302,11 @@ class _VaultScreenState extends State<VaultScreen>
                       InteractiveViewer(
                         transformationController: _txController,
                         constrained: false,
-                        boundaryMargin: const EdgeInsets.all(360),
+                        boundaryMargin: const EdgeInsets.all(420),
                         minScale: 0.30,
                         maxScale: 2.2,
-                        panEnabled: !_isArrangeMode,
-                        scaleEnabled: true,
+                        panEnabled: !_isArrangeMode && !_isDraggingNode,
+                        scaleEnabled: !_isDraggingNode,
                         child: SizedBox(
                           width: worldSize.width,
                           height: worldSize.height,
@@ -1342,6 +1390,15 @@ class _VaultScreenState extends State<VaultScreen>
                                     top: localPos.dy,
                                     child: _isArrangeMode
                                         ? GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onPanStart: (_) {
+                                              _animController.stop();
+                                              setState(() {
+                                                _isDraggingNode = true;
+                                                _frozenWorldOrigin =
+                                                    layout.worldOrigin;
+                                              });
+                                            },
                                             onPanUpdate: (d) {
                                               final prev =
                                                   _rackDragDeltas[rack.rackId] ??
@@ -1351,16 +1408,29 @@ class _VaultScreenState extends State<VaultScreen>
                                                     prev + d.delta;
                                               });
                                             },
-                                            onPanEnd: (_) async {
+                                            onPanCancel: () {
+                                              setState(() {
+                                                _rackDragDeltas
+                                                    .remove(rack.rackId);
+                                                _isDraggingNode = false;
+                                                _frozenWorldOrigin = null;
+                                              });
+                                            },
+                                            onPanEnd: (_) {
                                               final delta = _rackDragDeltas
                                                   .remove(rack.rackId);
+                                              _isDraggingNode = false;
+                                              _frozenWorldOrigin = null;
                                               if (delta != null) {
-                                                await workbench.moveRack(
+                                                // Commit synchronously in-memory BEFORE releasing
+                                                // build so zero intermediate snap frame occurs!
+                                                workbench.moveRack(
                                                   rack.rackId,
                                                   rack.x,
                                                   rack.y,
                                                 );
                                               }
+                                              setState(() {});
                                             },
                                             child: regionWidget,
                                           )
@@ -1425,6 +1495,14 @@ class _VaultScreenState extends State<VaultScreen>
                                               behavior: HitTestBehavior.opaque,
                                               onTap: () =>
                                                   _openProjectProfile(p.id),
+                                              onPanStart: (_) {
+                                                _animController.stop();
+                                                setState(() {
+                                                  _isDraggingNode = true;
+                                                  _frozenWorldOrigin =
+                                                      layout.worldOrigin;
+                                                });
+                                              },
                                               onPanUpdate: (d) {
                                                 final prev =
                                                     _projDragDeltas[p.id] ??
@@ -1434,19 +1512,30 @@ class _VaultScreenState extends State<VaultScreen>
                                                       prev + d.delta;
                                                 });
                                               },
-                                              onPanEnd: (_) async {
+                                              onPanCancel: () {
+                                                setState(() {
+                                                  _projDragDeltas.remove(p.id);
+                                                  _isDraggingNode = false;
+                                                  _frozenWorldOrigin = null;
+                                                });
+                                              },
+                                              onPanEnd: (_) {
                                                 final delta = _projDragDeltas
                                                     .remove(p.id);
+                                                final r = projectRects[p.id]!;
+                                                _isDraggingNode = false;
+                                                _frozenWorldOrigin = null;
                                                 if (delta != null) {
-                                                  final r = projectRects[p.id]!;
-                                                  await workbench
-                                                      .moveProjectNode(
+                                                  // Commit synchronously in-memory BEFORE releasing
+                                                  // build so zero intermediate snap frame occurs!
+                                                  workbench.moveProjectNode(
                                                     p.id,
                                                     r.left,
                                                     r.top,
                                                     pin: true,
                                                   );
                                                 }
+                                                setState(() {});
                                               },
                                               child: nodeWidget,
                                             )

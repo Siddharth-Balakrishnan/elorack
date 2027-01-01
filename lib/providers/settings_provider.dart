@@ -132,7 +132,7 @@ class SettingsProvider with ChangeNotifier {
   }
 
   Future<void> setAvatarVariant(int val) async {
-    _avatarVariant = val.clamp(0, 5);
+    _avatarVariant = val.clamp(0, 6);
     await _persist();
     notifyListeners();
   }
@@ -148,7 +148,7 @@ class SettingsProvider with ChangeNotifier {
     _userEmail = email.trim();
     if (role != null) _userRole = role.trim();
     if (labName != null) _labName = labName.trim();
-    if (avatarVariant != null) _avatarVariant = avatarVariant.clamp(0, 5);
+    if (avatarVariant != null) _avatarVariant = avatarVariant.clamp(0, 6);
     await _persist();
     notifyListeners();
   }

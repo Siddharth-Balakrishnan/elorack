@@ -1,17 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../theme/obsidian_colors.dart';
-import '../theme/obsidian_tokens.dart';
 import '../theme/obsidian_typography.dart';
 
 enum StudioFeedbackKind { success, info, warning, error }
 
-/// Shared Obsidian Studio notification banner shown via [ScaffoldMessenger].
+/// Shared Obsidian Studio organic workbench-sticker notification banner (R03.2.5).
 ///
-/// Positioned cleanly above the floating navigation dock with restrained
-/// semantic accents, crisp iconography, readable typography, and optional
-/// inline action button.
+/// Uses route-aware bottom positioning:
+/// - Root shell tabs (`/`, `/projects`, `/scan`, `/settings`): sits above the dock.
+/// - Sub-screens without a navigation dock: sits cleanly above bottom safe area
+///   and respects keyboard insets (`viewInsets.bottom`).
 class StudioFeedback {
   StudioFeedback._();
+
+  static const _dockRoutes = {'/', '/projects', '/scan', '/settings'};
+
+  static bool _isDockVisible(BuildContext context) {
+    try {
+      final loc = GoRouterState.of(context).matchedLocation;
+      return _dockRoutes.contains(loc);
+    } catch (_) {
+      return false;
+    }
+  }
 
   static void show(
     BuildContext context,
@@ -20,17 +32,30 @@ class StudioFeedback {
     String? actionLabel,
     VoidCallback? onAction,
     Duration? duration,
-    bool aboveDock = true,
+    bool? aboveDock,
+    double extraBottomOffset = 0,
   }) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
     messenger.hideCurrentSnackBar();
 
     final style = _styleFor(kind);
-    final bottomPadding = MediaQuery.paddingOf(context).bottom;
-    final bottomMargin = aboveDock
-        ? ObsidianTokens.dockClearance + 10 + bottomPadding
-        : 16 + bottomPadding;
+    final hasDock = aboveDock ?? _isDockVisible(context);
+    final mq = MediaQuery.of(context);
+    final keyboardInset = mq.viewInsets.bottom;
+
+    // Flutter's Scaffold already positions floating SnackBars ABOVE its own
+    // bottomNavigationBar (StudioNavigationDock) and SafeArea/viewInsets!
+    // Previously adding ObsidianTokens.dockClearance here double-counted the
+    // dock height and floated notifications far above the dock.
+    final double bottomMargin;
+    if (keyboardInset > 0) {
+      bottomMargin = 10 + extraBottomOffset;
+    } else if (hasDock) {
+      bottomMargin = 10 + extraBottomOffset;
+    } else {
+      bottomMargin = 12 + extraBottomOffset;
+    }
 
     messenger.showSnackBar(
       SnackBar(
@@ -69,7 +94,8 @@ class StudioFeedback {
     String message, {
     String? actionLabel,
     VoidCallback? onAction,
-    bool aboveDock = true,
+    bool? aboveDock,
+    double extraBottomOffset = 0,
   }) =>
       show(
         context,
@@ -78,6 +104,7 @@ class StudioFeedback {
         actionLabel: actionLabel,
         onAction: onAction,
         aboveDock: aboveDock,
+        extraBottomOffset: extraBottomOffset,
       );
 
   static void info(
@@ -85,7 +112,8 @@ class StudioFeedback {
     String message, {
     String? actionLabel,
     VoidCallback? onAction,
-    bool aboveDock = true,
+    bool? aboveDock,
+    double extraBottomOffset = 0,
   }) =>
       show(
         context,
@@ -94,6 +122,7 @@ class StudioFeedback {
         actionLabel: actionLabel,
         onAction: onAction,
         aboveDock: aboveDock,
+        extraBottomOffset: extraBottomOffset,
       );
 
   static void warning(
@@ -101,7 +130,8 @@ class StudioFeedback {
     String message, {
     String? actionLabel,
     VoidCallback? onAction,
-    bool aboveDock = true,
+    bool? aboveDock,
+    double extraBottomOffset = 0,
   }) =>
       show(
         context,
@@ -110,6 +140,7 @@ class StudioFeedback {
         actionLabel: actionLabel,
         onAction: onAction,
         aboveDock: aboveDock,
+        extraBottomOffset: extraBottomOffset,
       );
 
   static void error(
@@ -117,7 +148,8 @@ class StudioFeedback {
     String message, {
     String? actionLabel,
     VoidCallback? onAction,
-    bool aboveDock = true,
+    bool? aboveDock,
+    double extraBottomOffset = 0,
   }) =>
       show(
         context,
@@ -126,6 +158,7 @@ class StudioFeedback {
         actionLabel: actionLabel,
         onAction: onAction,
         aboveDock: aboveDock,
+        extraBottomOffset: extraBottomOffset,
       );
 
   static _FeedbackStyle _styleFor(StudioFeedbackKind kind) {
@@ -176,6 +209,56 @@ class _FeedbackStyle {
   });
 }
 
+/// Subtle hand-cut organic workbench sticker silhouette — restrained wavy
+/// edges and asymmetric corners that harmonize with [OrganicSurface].
+class _OrganicFeedbackPainter extends CustomPainter {
+  final Color fill;
+  final Color border;
+
+  const _OrganicFeedbackPainter({
+    required this.fill,
+    required this.border,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final path = Path()
+      ..moveTo(14, 1.8)
+      ..quadraticBezierTo(w * 0.28, 0.2, w * 0.52, 2.0)
+      ..quadraticBezierTo(w * 0.78, 3.1, w - 16, 1.2)
+      ..quadraticBezierTo(w - 2.2, 2.0, w - 1.4, 15)
+      ..quadraticBezierTo(w + 0.2, h * 0.52, w - 2.2, h - 14)
+      ..quadraticBezierTo(w - 3.5, h - 2.0, w - 17, h - 1.5)
+      ..quadraticBezierTo(w * 0.68, h - 0.1, w * 0.44, h - 2.4)
+      ..quadraticBezierTo(w * 0.20, h - 3.2, 16, h - 1.2)
+      ..quadraticBezierTo(2.4, h - 2.0, 1.4, h - 16)
+      ..quadraticBezierTo(0.0, h * 0.48, 2.0, 14)
+      ..quadraticBezierTo(3.2, 2.6, 14, 1.8)
+      ..close();
+
+    canvas.drawShadow(
+      path,
+      Colors.black.withValues(alpha: 0.44),
+      12,
+      false,
+    );
+    canvas.drawPath(path, Paint()..color = fill);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = border
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.15,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _OrganicFeedbackPainter old) =>
+      old.fill != fill || old.border != border;
+}
+
 class _StudioFeedbackCard extends StatelessWidget {
   final String message;
   final IconData icon;
@@ -197,65 +280,71 @@ class _StudioFeedbackCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 11, 10, 11),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border, width: 1.1),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.42),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: Icon(icon, size: 17, color: accent),
-          ),
-          const SizedBox(width: 11),
-          Expanded(
-            child: Text(
-              message,
-              style: ObsidianTypography.sans(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                color: ObsidianColors.textPrimary,
-                height: 1.3,
+    return Semantics(
+      liveRegion: true,
+      label: message,
+      child: CustomPaint(
+        painter: _OrganicFeedbackPainter(
+          fill: background,
+          border: border,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.14),
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(10),
+                    topRight: Radius.circular(8),
+                    bottomLeft: Radius.circular(8),
+                    bottomRight: Radius.circular(11),
+                  ),
+                ),
+                child: Icon(icon, size: 17, color: accent),
               ),
-            ),
-          ),
-          if (actionLabel != null && onAction != null) ...[
-            const SizedBox(width: 6),
-            TextButton(
-              onPressed: onAction,
-              style: TextButton.styleFrom(
-                foregroundColor: accent,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                minimumSize: const Size(0, 32),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: Text(
-                actionLabel!,
-                style: ObsidianTypography.sans(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: accent,
+              const SizedBox(width: 11),
+              Expanded(
+                child: Text(
+                  message,
+                  style: ObsidianTypography.sans(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    color: ObsidianColors.textPrimary,
+                    height: 1.3,
+                  ),
                 ),
               ),
-            ),
-          ],
-        ],
+              if (actionLabel != null && onAction != null) ...[
+                const SizedBox(width: 6),
+                TextButton(
+                  onPressed: onAction,
+                  style: TextButton.styleFrom(
+                    foregroundColor: accent,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    actionLabel!,
+                    style: ObsidianTypography.sans(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: accent,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
