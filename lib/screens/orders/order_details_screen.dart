@@ -10,7 +10,9 @@ import '../../core/theme/obsidian_typography.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/widgets/organic_surface.dart';
 import '../../core/widgets/studio_background.dart';
+import '../../core/widgets/studio_feedback.dart';
 import '../../core/widgets/studio_header.dart';
+import '../../core/widgets/studio_selectors.dart';
 import '../../models/purchase_order.dart';
 import '../../providers/inventory_provider.dart';
 import '../../providers/procurement_provider.dart';
@@ -30,39 +32,104 @@ class OrderDetailsScreen extends StatelessWidget {
     if (uri != null && await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } else if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open $url')),
-      );
+      StudioFeedback.error(context, 'Could not open $url');
     }
   }
 
-  void _confirmCancel(BuildContext context, PurchaseOrder order) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Cancel Order?'),
-        content: Text(
-          'Cancel the remaining ${order.totalIncomingQuantity} incoming unit(s)? Any already received stock stays safely in Vault.',
-        ),
-        actions: [
-          OutlinedButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Keep'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: ObsidianColors.coralTint,
-              foregroundColor: ObsidianColors.coral,
+  Widget _orderSummaryBlock(PurchaseOrder order) {
+    final receivedTotal =
+        order.items.fold(0, (s, i) => s + i.receivedQuantity);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: ObsidianColors.surfaceSecondary,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: ObsidianColors.outlineSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            order.externalOrderReference ?? 'Order #${order.id.substring(0, 6)}',
+            style: ObsidianTypography.mono(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: ObsidianColors.sand,
             ),
-            onPressed: () async {
-              await context.read<ProcurementProvider>().cancelOrder(order.id);
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('Cancel Order'),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Vendor: ${order.vendor ?? 'Unspecified'} · ${order.items.length} line item(s)',
+            style: ObsidianTypography.sans(
+              fontSize: 12.5,
+              color: ObsidianColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Status: ${order.status.label} · Received: $receivedTotal · Incoming: ${order.totalIncomingQuantity}',
+            style: ObsidianTypography.mono(
+              fontSize: 11,
+              color: ObsidianColors.textMuted,
+            ),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _confirmCancel(BuildContext context, PurchaseOrder order) async {
+    final confirmed = await StudioConfirmDialog.show(
+      context,
+      title: 'Cancel Remaining Order?',
+      message:
+          'Cancels ${order.totalIncomingQuantity} incoming unit(s) and clears its Vault sticky note. Any already received stock stays safely in Vault.',
+      body: _orderSummaryBlock(order),
+      confirmLabel: 'Cancel Order',
+      cancelLabel: 'Keep',
+      destructive: true,
+      icon: Icons.cancel_outlined,
+    );
+    if (!confirmed || !context.mounted) return;
+    await context.read<ProcurementProvider>().cancelOrder(order.id);
+    if (context.mounted) {
+      StudioFeedback.info(context, 'Order cancelled. Received stock preserved.');
+    }
+  }
+
+  Future<void> _confirmDelete(BuildContext context, PurchaseOrder order) async {
+    final hasReceipts = order.appliedReceiptIds.isNotEmpty ||
+        order.items.any((i) => i.receivedQuantity > 0);
+    if (hasReceipts) {
+      StudioFeedback.warning(
+        context,
+        'Orders with received stock keep their history. Cancel remaining units instead.',
+      );
+      return;
+    }
+    final confirmed = await StudioConfirmDialog.show(
+      context,
+      title: 'Delete Unreceived Order?',
+      message:
+          'Removes this order and its ${order.totalIncomingQuantity} incoming unit(s) completely. Physical inventory will NOT be changed.',
+      body: _orderSummaryBlock(order),
+      confirmLabel: 'Delete Order',
+      cancelLabel: 'Keep',
+      destructive: true,
+      icon: Icons.delete_outline_rounded,
+    );
+    if (!confirmed || !context.mounted) return;
+    try {
+      await context.read<ProcurementProvider>().deletePendingOrder(order.id);
+      if (context.mounted) {
+        StudioFeedback.success(context, 'Unreceived order deleted.');
+        context.pop();
+      }
+    } catch (e) {
+      if (context.mounted) {
+        StudioFeedback.error(context, e.toString().replaceAll('Exception: ', ''));
+      }
+    }
   }
 
   @override
@@ -105,16 +172,30 @@ class OrderDetailsScreen extends StatelessWidget {
                 title: 'Order Details',
                 titleFontSize: 24,
                 onBack: () => context.pop(),
-                trailing: order.isPending
-                    ? IconButton(
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (order.isPending)
+                      IconButton(
                         tooltip: 'Cancel remaining order',
                         onPressed: () => _confirmCancel(context, order),
                         icon: const Icon(
                           Icons.cancel_outlined,
+                          color: ObsidianColors.amber,
+                        ),
+                      ),
+                    if (order.appliedReceiptIds.isEmpty &&
+                        !order.items.any((i) => i.receivedQuantity > 0))
+                      IconButton(
+                        tooltip: 'Delete unreceived order',
+                        onPressed: () => _confirmDelete(context, order),
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
                           color: ObsidianColors.coral,
                         ),
-                      )
-                    : null,
+                      ),
+                  ],
+                ),
               ),
               Expanded(
                 child: ListView(

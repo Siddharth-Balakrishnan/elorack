@@ -12,6 +12,7 @@ import '../screens/projects/projects_hub_screen.dart';
 import '../screens/scan/scan_screen.dart';
 import '../screens/settings/asset_credits_screen.dart';
 import '../screens/settings/asset_library_screen.dart';
+import '../screens/settings/package_licenses_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../screens/vault/component_details_screen.dart';
 import '../screens/vault/intake_component_screen.dart';
@@ -177,6 +178,11 @@ class AppRouter {
         path: '/settings/assets',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const AssetLibraryScreen(),
+      ),
+      GoRoute(
+        path: '/settings/licenses',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const PackageLicensesScreen(),
       ),
       GoRoute(
         path: '/orders',

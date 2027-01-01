@@ -1,8 +1,54 @@
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 import '../models/hardware_component.dart';
+import '../models/hardware_project.dart';
 import '../models/stock_transaction.dart';
 import '../services/local_storage_service.dart';
+
+class AllocationMismatch {
+  final HardwareComponent component;
+  final int recordedAllocated;
+  final int inUseQuantity;
+
+  const AllocationMismatch({
+    required this.component,
+    required this.recordedAllocated,
+    required this.inUseQuantity,
+  });
+
+  /// Positive = unassigned/extra in-use units not tied to any project record.
+  /// Negative = recorded project allocations exceed component.inUseQuantity.
+  int get delta => inUseQuantity - recordedAllocated;
+}
+
+class InventoryIntegrityReport {
+  final int totalUnits;
+  final int inUseUnits;
+  final int recordedAllocatedUnits;
+  final List<AllocationMismatch> mismatches;
+
+  const InventoryIntegrityReport({
+    required this.totalUnits,
+    required this.inUseUnits,
+    required this.recordedAllocatedUnits,
+    required this.mismatches,
+  });
+
+  bool get isClean => mismatches.isEmpty;
+  int get unassignedUnits => inUseUnits - recordedAllocatedUnits;
+}
+
+class DuplicateCandidate {
+  final HardwareComponent component;
+  final String reason;
+  final int score;
+
+  const DuplicateCandidate({
+    required this.component,
+    required this.reason,
+    required this.score,
+  });
+}
 
 class InventoryProvider with ChangeNotifier {
   final LocalStorageService _storage;
@@ -361,6 +407,197 @@ class InventoryProvider with ChangeNotifier {
     await _storage.saveComponents(_components);
     await _storage.saveTransactions(_transactions);
     notifyListeners();
+  }
+
+  /// Non-destructive check comparing each component's `inUseQuantity` against
+  /// the sum of recorded active project allocations.
+  InventoryIntegrityReport checkIntegrity(List<HardwareProject> projects) {
+    final allocSums = <String, int>{};
+    for (final p in projects) {
+      for (final a in p.allocations) {
+        if (a.quantity > 0) {
+          allocSums[a.componentId] =
+              (allocSums[a.componentId] ?? 0) + a.quantity;
+        }
+      }
+    }
+
+    final mismatches = <AllocationMismatch>[];
+    for (final c in _components) {
+      final sum = allocSums[c.id] ?? 0;
+      if (c.inUseQuantity != sum) {
+        mismatches.add(AllocationMismatch(
+          component: c,
+          recordedAllocated: sum,
+          inUseQuantity: c.inUseQuantity,
+        ));
+      }
+    }
+
+    final recordedTotal = allocSums.values.fold(0, (s, v) => s + v);
+    return InventoryIntegrityReport(
+      totalUnits: totalAssetsCount,
+      inUseUnits: totalActiveInProjectsCount,
+      recordedAllocatedUnits: recordedTotal,
+      mismatches: mismatches,
+    );
+  }
+
+  /// Explicitly reconciles a single component's `inUseQuantity` to match its
+  /// recorded project allocation sum, recording a clear audit transaction.
+  Future<void> reconcileComponentAllocation(
+    String componentId,
+    int recordedAllocated, {
+    String? note,
+  }) async {
+    final idx = _components.indexWhere((c) => c.id == componentId);
+    if (idx == -1) return;
+    final prev = _components[idx];
+    if (recordedAllocated < 0 || recordedAllocated > prev.totalQuantity) {
+      throw Exception(
+        'Cannot reconcile "${prev.name}": allocated ($recordedAllocated) exceeds total (${prev.totalQuantity}).',
+      );
+    }
+    if (prev.inUseQuantity == recordedAllocated) return;
+    final freed = prev.inUseQuantity - recordedAllocated;
+    _components[idx] = prev.copyWith(
+      inUseQuantity: recordedAllocated,
+      updatedAt: DateTime.now(),
+    );
+    _transactions.insert(
+      0,
+      StockTransaction(
+        id: _uuid.v4(),
+        componentId: componentId,
+        type: TransactionType.audit,
+        quantityDelta: 0,
+        note: note ??
+            (freed > 0
+                ? 'Allocation reconciliation: moved $freed unassigned in-use unit(s) back to available'
+                : 'Allocation reconciliation: synced in-use from ${prev.inUseQuantity} to $recordedAllocated'),
+        timestamp: DateTime.now(),
+      ),
+    );
+    await _storage.saveComponents(_components);
+    await _storage.saveTransactions(_transactions);
+    notifyListeners();
+  }
+
+  /// Explicitly reconciles all allocation mismatches returned by [checkIntegrity].
+  Future<int> reconcileAllAllocations(List<HardwareProject> projects) async {
+    final report = checkIntegrity(projects);
+    var count = 0;
+    for (final m in report.mismatches) {
+      if (m.recordedAllocated <= m.component.totalQuantity) {
+        await reconcileComponentAllocation(m.component.id, m.recordedAllocated);
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /// Finds potential duplicate components before committing a new record.
+  /// Never merges records automatically.
+  List<DuplicateCandidate> findDuplicateCandidates({
+    required String name,
+    String? sku,
+    ComponentCategory? category,
+    String? physicalLocation,
+    String? excludeComponentId,
+  }) {
+    String norm(String s) => s
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+        .trim();
+
+    final normName = norm(name);
+    final normSku = (sku ?? '').trim().toLowerCase();
+    final results = <DuplicateCandidate>[];
+
+    for (final c in _components) {
+      if (excludeComponentId != null && c.id == excludeComponentId) continue;
+      final cName = norm(c.name);
+      final cSku = c.sku.trim().toLowerCase();
+
+      if (normSku.isNotEmpty && cSku == normSku) {
+        results.add(DuplicateCandidate(
+          component: c,
+          reason: 'Identical SKU (${c.sku})',
+          score: 100,
+        ));
+        continue;
+      }
+      if (normName.isNotEmpty && cName == normName) {
+        results.add(DuplicateCandidate(
+          component: c,
+          reason: 'Exact same component name',
+          score: 95,
+        ));
+        continue;
+      }
+      if (normName.length >= 4 &&
+          cName.length >= 4 &&
+          (cName.contains(normName) || normName.contains(cName))) {
+        final sameCat = category == null || c.category == category;
+        if (sameCat) {
+          results.add(DuplicateCandidate(
+            component: c,
+            reason: 'Matching model name in ${c.category.label}',
+            score: 70,
+          ));
+          continue;
+        }
+      }
+      if (normName.length >= 5 && _tokenOverlap(normName, cName) >= 0.8) {
+        results.add(DuplicateCandidate(
+          component: c,
+          reason: 'Very similar name & tags',
+          score: 60,
+        ));
+      }
+    }
+
+    results.sort((a, b) => b.score.compareTo(a.score));
+    return results;
+  }
+
+  double _tokenOverlap(String a, String b) {
+    final ta = a.split(' ').where((t) => t.isNotEmpty).toSet();
+    final tb = b.split(' ').where((t) => t.isNotEmpty).toSet();
+    if (ta.isEmpty || tb.isEmpty) return 0;
+    final inter = ta.intersection(tb).length;
+    return inter / (ta.length > tb.length ? ta.length : tb.length);
+  }
+
+  /// Moves all components assigned to [oldRackId] into [newRackId].
+  Future<int> reassignRack({
+    required String oldRackId,
+    required String newRackId,
+    String? newLocationPrefix,
+  }) async {
+    final oldNorm = oldRackId.trim().toLowerCase();
+    final newNorm = newRackId.trim().toLowerCase();
+    if (oldNorm == newNorm) return 0;
+
+    var moved = 0;
+    for (var i = 0; i < _components.length; i++) {
+      final c = _components[i];
+      if (c.effectiveRackId == oldNorm) {
+        _components[i] = c.copyWith(
+          rackId: newNorm,
+          physicalLocation: newLocationPrefix != null && newLocationPrefix.isNotEmpty
+              ? newLocationPrefix
+              : c.physicalLocation,
+          updatedAt: DateTime.now(),
+        );
+        moved++;
+      }
+    }
+    if (moved > 0) {
+      await _storage.saveComponents(_components);
+      notifyListeners();
+    }
+    return moved;
   }
 
   Future<void> replaceFromImport(

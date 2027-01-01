@@ -718,34 +718,62 @@ class WorkbenchLayoutEngine {
   }) {
     final byRack = WorkbenchGeometry.groupByRack(components);
     final existingMap = {for (final r in existingRacks) r.rackId: r};
-    final rackIds = byRack.keys.toList()..sort();
+    final allRackIds = <String>{...byRack.keys, ...existingMap.keys}.toList()
+      ..sort();
 
     final colY = [44.0, 108.0];
     final arrangedRacks = <RackLayout>[];
+    final pinnedRects = <Rect>[];
 
-    for (var i = 0; i < rackIds.length; i++) {
-      final rid = rackIds[i];
-      final prev = existingMap[rid];
-      if (!resetPins && prev?.isPinned == true) {
-        arrangedRacks.add(prev!);
-        continue;
+    if (!resetPins) {
+      for (final r in existingRacks) {
+        if (r.isPinned) {
+          arrangedRacks.add(r);
+          pinnedRects.add(
+            WorkbenchGeometry.computeRackRect(r, byRack[r.rackId]?.length ?? 0),
+          );
+        }
       }
-      final col = colY[0] <= colY[1] ? 0 : 1;
-      final x = 20.0 + col * (WorkbenchGeometry.rackWidth + rackGapX);
-      final y = colY[col];
+    }
+
+    for (var i = 0; i < allRackIds.length; i++) {
+      final rid = allRackIds[i];
+      final prev = existingMap[rid];
+      if (!resetPins && prev?.isPinned == true) continue;
+
+      final count = byRack[rid]?.length ?? 0;
+      var col = colY[0] <= colY[1] ? 0 : 1;
+      var x = 20.0 + col * (WorkbenchGeometry.rackWidth + rackGapX);
+      var y = colY[col];
       final letter = rid.replaceFirst('rack-', '').toUpperCase();
-      final rack = RackLayout(
+      final fallbackName = (byRack[rid]?.isNotEmpty == true)
+          ? byRack[rid]!.first.category.label
+          : 'Storage';
+      var rack = RackLayout(
         rackId: rid,
         code: prev?.code ?? (letter.length == 1 ? 'Rack $letter' : 'Rack'),
-        name: prev?.name ?? byRack[rid]!.first.category.label,
+        name: prev?.name ?? fallbackName,
         x: x,
         y: y,
         variant: prev?.variant ?? (i % 7),
         isPinned: false,
       );
-      final rect = WorkbenchGeometry.computeRackRect(rack, byRack[rid]!.length);
+      var rect = WorkbenchGeometry.computeRackRect(rack, count);
+      for (var pass = 0; pass < 12; pass++) {
+        Rect? hit;
+        for (final pr in pinnedRects) {
+          if (rect.inflate(rackGapY * 0.4).overlaps(pr)) {
+            hit = pr;
+            break;
+          }
+        }
+        if (hit == null) break;
+        y = hit.bottom + rackGapY;
+        rack = rack.copyWith(y: y);
+        rect = WorkbenchGeometry.computeRackRect(rack, count);
+      }
       arrangedRacks.add(rack);
-      colY[col] = rect.bottom + rackGapY;
+      colY[col] = math.max(colY[col], rect.bottom + rackGapY);
     }
 
     // Run relationship-aware placement pass with NO preferred positions for unpinned projects

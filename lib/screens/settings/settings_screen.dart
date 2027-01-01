@@ -10,7 +10,9 @@ import '../../core/theme/obsidian_tokens.dart';
 import '../../core/theme/obsidian_typography.dart';
 import '../../core/widgets/studio_background.dart';
 import '../../core/widgets/studio_doodles.dart';
+import '../../core/widgets/studio_feedback.dart';
 import '../../core/widgets/studio_header.dart';
+import '../../core/widgets/studio_selectors.dart';
 import '../../providers/catalogue_provider.dart';
 import '../../providers/inventory_provider.dart';
 import '../../providers/procurement_provider.dart';
@@ -215,8 +217,10 @@ class SettingsScreen extends StatelessWidget {
                       children: [
                         Text(
                           fileName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: ObsidianTypography.mono(
-                            fontSize: 11.5,
+                            fontSize: 10.5,
                             fontWeight: FontWeight.w600,
                             color: ObsidianColors.sand,
                           ),
@@ -277,59 +281,72 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Close'),
-            ),
-            OutlinedButton.icon(
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: data));
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Copied $fileName to clipboard.')),
-                );
-              },
-              icon: const Icon(Icons.copy_rounded, size: 15),
-              label: const Text('Copy'),
-            ),
-            ElevatedButton.icon(
-              onPressed: () async {
-                try {
-                  final res = await FileExportHelper.saveTextFile(
-                    fileName: fileName,
-                    content: data,
-                    mimeType: mimeType,
-                  );
-                  if (!ctx.mounted) return;
-                  if (res.cancelled) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Export cancelled.')),
+            Row(
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    minimumSize: const Size(0, 40),
+                  ),
+                  child: const Text('Close'),
+                ),
+                const Spacer(),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: data));
+                    StudioFeedback.success(
+                      context,
+                      'Copied $fileName to clipboard.',
                     );
-                    return;
-                  }
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
+                  },
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    minimumSize: const Size(0, 40),
+                  ),
+                  icon: const Icon(Icons.copy_rounded, size: 15),
+                  label: const Text('Copy'),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton.icon(
+                  onPressed: () async {
+                    try {
+                      final res = await FileExportHelper.saveTextFile(
+                        fileName: fileName,
+                        content: data,
+                        mimeType: mimeType,
+                      );
+                      if (!ctx.mounted) return;
+                      if (res.cancelled) {
+                        StudioFeedback.info(context, 'Export cancelled.');
+                        return;
+                      }
+                      Navigator.pop(ctx);
+                      StudioFeedback.success(
+                        context,
                         res.location != null
                             ? 'Saved ${res.fileName}'
                             : 'Saved $fileName',
-                      ),
-                    ),
-                  );
-                } catch (e) {
-                  if (ctx.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        backgroundColor: ObsidianColors.coralTint,
-                        content: Text('Failed to save file: $e'),
-                      ),
-                    );
-                  }
-                }
-              },
-              icon: const Icon(Icons.download_rounded, size: 16),
-              label: const Text('Download'),
+                      );
+                    } catch (e) {
+                      if (ctx.mounted) {
+                        StudioFeedback.error(
+                          context,
+                          'Failed to save file: $e',
+                        );
+                      }
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    minimumSize: const Size(0, 40),
+                  ),
+                  icon: const Icon(Icons.download_rounded, size: 16),
+                  label: const Text('Download'),
+                ),
+              ],
             ),
           ],
         ),
@@ -822,6 +839,94 @@ class SettingsScreen extends StatelessWidget {
                               ),
                             ),
                           ],
+                          Builder(builder: (ctx) {
+                            final integrity = inventory
+                                .checkIntegrity(projectProvider.projects);
+                            if (integrity.isClean) return const SizedBox.shrink();
+                            return Container(
+                              margin: const EdgeInsets.only(top: 12),
+                              padding: const EdgeInsets.all(11),
+                              decoration: BoxDecoration(
+                                color: ObsidianColors.amberTint,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: ObsidianColors.amber
+                                      .withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.warning_amber_rounded,
+                                    size: 18,
+                                    color: ObsidianColors.amber,
+                                  ),
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: Text(
+                                      '${integrity.mismatches.length} part(s) have ${integrity.unassignedUnits} unassigned in-use unit(s).',
+                                      style: ObsidianTypography.sans(
+                                        fontSize: 11.5,
+                                        color: ObsidianColors.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () async {
+                                      final ok = await StudioConfirmDialog.show(
+                                        context,
+                                        title: 'Reconcile Allocations?',
+                                        message:
+                                            'Sync in-use counts to match recorded project allocations across ${integrity.mismatches.length} component(s). Audit transactions will be logged; total stock stays unchanged.',
+                                        body: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: integrity.mismatches
+                                              .map((m) => Padding(
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                            bottom: 4),
+                                                    child: Text(
+                                                      '• ${m.component.name}: ${m.inUseQuantity} in use → ${m.recordedAllocated} allocated',
+                                                      style: ObsidianTypography
+                                                          .mono(
+                                                        fontSize: 11,
+                                                        color: ObsidianColors
+                                                            .textSecondary,
+                                                      ),
+                                                    ),
+                                                  ))
+                                              .toList(),
+                                        ),
+                                        confirmLabel: 'Reconcile',
+                                        icon: Icons.balance_rounded,
+                                      );
+                                      if (ok && context.mounted) {
+                                        final n = await inventory
+                                            .reconcileAllAllocations(
+                                          projectProvider.projects,
+                                        );
+                                        if (context.mounted) {
+                                          StudioFeedback.success(
+                                            context,
+                                            'Reconciled $n component(s).',
+                                          );
+                                        }
+                                      }
+                                    },
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: ObsidianColors.amber,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8),
+                                      minimumSize: const Size(0, 32),
+                                    ),
+                                    child: const Text('Review'),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }),
                         ],
                       ),
                     ),
@@ -904,6 +1009,30 @@ class SettingsScreen extends StatelessWidget {
                           ),
                           value: settings.showConnections,
                           onChanged: settings.setShowConnections,
+                        ),
+                        const Divider(height: 1),
+                        SwitchListTile(
+                          secondary: const Icon(
+                            Icons.folder_outlined,
+                            color: ObsidianColors.textPrimary,
+                            size: 21,
+                          ),
+                          title: const Text(
+                            'Show Projects on Vault',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: const Text(
+                            'Display project nodes and allocation links on canvas',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: ObsidianColors.textSecondary,
+                            ),
+                          ),
+                          value: settings.showProjects,
+                          onChanged: settings.setShowProjects,
                         ),
                         const Divider(height: 1),
                         SwitchListTile(
@@ -1043,11 +1172,7 @@ class SettingsScreen extends StatelessWidget {
                           icon: Icons.article_outlined,
                           title: 'Package Licenses',
                           subtitle: 'Flutter & open-source dependency notices',
-                          onTap: () => showLicensePage(
-                            context: context,
-                            applicationName: 'EloRack',
-                            applicationVersion: '1.0.0',
-                          ),
+                          onTap: () => context.push('/settings/licenses'),
                         ),
                       ],
                     ),

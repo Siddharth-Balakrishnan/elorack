@@ -76,7 +76,7 @@ class RackLayout {
         'x': x,
         'y': y,
         'variant': variant,
-        if (isPinned) 'isPinned': isPinned,
+        'isPinned': isPinned,
       };
 
   factory RackLayout.fromJson(Map<String, dynamic> json) => RackLayout(
@@ -118,7 +118,7 @@ class ProjectNodeLayout {
         'projectId': projectId,
         'x': x,
         'y': y,
-        if (isPinned) 'isPinned': isPinned,
+        'isPinned': isPinned,
       };
 
   factory ProjectNodeLayout.fromJson(Map<String, dynamic> json) =>

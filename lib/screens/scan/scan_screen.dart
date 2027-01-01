@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -10,11 +10,14 @@ import '../../core/theme/obsidian_colors.dart';
 import '../../core/theme/obsidian_tokens.dart';
 import '../../core/theme/obsidian_typography.dart';
 import '../../core/widgets/studio_background.dart';
+import '../../core/widgets/studio_feedback.dart';
+import '../../core/widgets/studio_selectors.dart';
 import '../../models/hardware_component.dart';
 import '../../models/workbench_layout.dart';
 import '../../providers/inventory_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/workbench_provider.dart';
+import '../../services/file_export_helper.dart';
 import '../../widgets/low_stock_sheet.dart';
 import '../../widgets/quick_add_sheet.dart';
 
@@ -239,14 +242,91 @@ class _ScanScreenState extends State<ScanScreen>
     ).then((_) => _isProcessing = false);
   }
 
-  void _showGalleryNotice() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Local gallery image picking is not bundled in this build. Use live camera or Manual Entry.',
-        ),
-      ),
-    );
+  Future<void> _showGalleryNotice() async {
+    if (_isProcessing) return;
+    await _safeStopCamera();
+    String? tempPath;
+    try {
+      tempPath = await FileExportHelper.pickImagePath();
+      if (!mounted) return;
+      if (tempPath == null || tempPath.isEmpty) {
+        // User cancelled or platform has no SAF image picker
+        if (!Platform.isAndroid) {
+          StudioFeedback.info(
+            context,
+            'Gallery image picking uses Android system picker. Use Manual Entry on desktop.',
+          );
+        }
+        return;
+      }
+
+      final controller = _scannerController;
+      if (controller == null) {
+        StudioFeedback.error(context, 'Scanner engine is unavailable.');
+        return;
+      }
+
+      final capture = await controller.analyzeImage(tempPath);
+      if (!mounted) return;
+      final codes = capture?.barcodes
+              .map((b) => b.rawValue?.trim() ?? '')
+              .where((v) => v.isNotEmpty)
+              .toSet()
+              .toList() ??
+          const <String>[];
+
+      if (codes.isEmpty) {
+        StudioFeedback.warning(
+          context,
+          'No QR code or supported barcode was detected in that image.',
+        );
+        return;
+      }
+
+      if (codes.length == 1) {
+        await _handleBarcode(codes.first, isManual: true);
+        return;
+      }
+
+      final inv = context.read<InventoryProvider>();
+      final chosen = await StudioSelectSheet.show<String>(
+        context,
+        title: 'Multiple Codes Found',
+        subtitle: 'Select which barcode/QR code to look up',
+        options: codes.map((c) {
+          final match = inv.getComponentBySku(c) ?? inv.getComponentById(c);
+          return StudioOption(
+            value: c,
+            label: match?.name ?? c,
+            subtitle: match != null ? 'SKU: ${match.sku}' : 'Not in inventory',
+            icon: match != null
+                ? Icons.check_circle_outline_rounded
+                : Icons.qr_code_2_rounded,
+            color: match != null ? ObsidianColors.sage : ObsidianColors.amber,
+          );
+        }).toList(),
+      );
+      if (chosen != null && mounted) {
+        await _handleBarcode(chosen, isManual: true);
+      }
+    } catch (e) {
+      if (mounted) {
+        StudioFeedback.error(
+          context,
+          'Could not decode selected image: ${e.toString().replaceAll('Exception: ', '')}',
+        );
+      }
+    } finally {
+      if (tempPath != null && tempPath.contains('elorack_scan_')) {
+        try {
+          final f = File(tempPath);
+          if (f.existsSync()) f.deleteSync();
+        } catch (_) {}
+      }
+      if (mounted && !_isProcessing) {
+        _syncCameraState();
+      }
+    }
   }
 
   void _showAllHistorySheet(
@@ -818,43 +898,6 @@ class _ScanScreenState extends State<ScanScreen>
                               label: const Text('Find Component'),
                             ),
                           ),
-                          if (kDebugMode) ...[
-                            const SizedBox(height: 14),
-                            Text(
-                              'QUICK-TEST INVENTORY SKUS (DEBUG)',
-                              style: ObsidianTypography.sans(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color: ObsidianColors.textMuted,
-                                letterSpacing: 0.6,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: inventory.components.take(6).map((c) {
-                                return ActionChip(
-                                  label: Text(
-                                    c.sku,
-                                    style: ObsidianTypography.mono(
-                                      fontSize: 11,
-                                      color: ObsidianColors.textPrimary,
-                                    ),
-                                  ),
-                                  backgroundColor:
-                                      ObsidianColors.surfaceSecondary,
-                                  side: const BorderSide(
-                                    color: ObsidianColors.outline,
-                                  ),
-                                  onPressed: () {
-                                    _manualController.text = c.sku;
-                                    _handleBarcode(c.sku, isManual: true);
-                                  },
-                                );
-                              }).toList(),
-                            ),
-                          ],
                         ],
                       ),
                     ),
@@ -1084,13 +1127,16 @@ class _ScanScreenState extends State<ScanScreen>
                   width: 46,
                   height: 46,
                   decoration: BoxDecoration(
-                    color: ObsidianColors.surfaceElevated,
+                    color: ObsidianColors.amberTint,
                     borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: ObsidianColors.amber.withValues(alpha: 0.45),
+                    ),
                   ),
                   child: const Icon(
-                    Icons.qr_code_rounded,
-                    color: ObsidianColors.textMuted,
-                    size: 22,
+                    Icons.help_outline_rounded,
+                    color: ObsidianColors.amber,
+                    size: 21,
                   ),
                 ),
               const SizedBox(width: 12),
@@ -1098,15 +1144,41 @@ class _ScanScreenState extends State<ScanScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      component?.name ?? entry.code,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: ObsidianTypography.sans(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w600,
-                        color: ObsidianColors.textPrimary,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            component?.name ?? entry.code,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: ObsidianTypography.sans(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                              color: ObsidianColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        if (component == null) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: ObsidianColors.amberTint,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              'Unknown',
+                              style: ObsidianTypography.mono(
+                                fontSize: 9,
+                                color: ObsidianColors.amber,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -1117,7 +1189,9 @@ class _ScanScreenState extends State<ScanScreen>
                       overflow: TextOverflow.ellipsis,
                       style: ObsidianTypography.mono(
                         fontSize: 11,
-                        color: ObsidianColors.textMuted,
+                        color: component != null
+                            ? ObsidianColors.textMuted
+                            : ObsidianColors.amber.withValues(alpha: 0.85),
                       ),
                     ),
                   ],

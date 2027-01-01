@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
+import '../../core/theme/obsidian_colors.dart';
+import '../../core/widgets/studio_selectors.dart';
 import '../../models/hardware_component.dart';
 import '../../core/assets/hardware_illustration.dart';
 import '../../providers/inventory_provider.dart';
@@ -247,28 +249,24 @@ class _CheckoutComponentScreenState extends State<CheckoutComponentScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    DropdownButtonFormField<String>(
-                      initialValue: _selectedComponentId,
-                      isExpanded: true,
-                      hint: const Text('Choose component to checkout'),
-                      items: availableComponents.map((c) {
-                        return DropdownMenuItem(
-                          value: c.id,
-                          child: Row(
-                            children: [
-                              Icon(c.category.icon, size: 16, color: c.category.color),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  '${c.name} (${c.availableQuantity} avail)',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
-                      onChanged: (id) => setState(() => _selectedComponentId = id),
+                    StudioSelectField<String>(
+                      sheetTitle: 'Select Hardware Component',
+                      sheetSubtitle: 'Only components with available stock are listed',
+                      placeholder: 'Choose component to checkout',
+                      prefixIcon: Icons.memory_rounded,
+                      value: _selectedComponentId,
+                      options: availableComponents
+                          .map((c) => StudioOption(
+                                value: c.id,
+                                label: c.name,
+                                subtitle:
+                                    '${c.sku} · ${c.availableQuantity} of ${c.totalQuantity} avail',
+                                icon: c.category.icon,
+                                color: c.category.color,
+                              ))
+                          .toList(),
+                      onChanged: (id) =>
+                          setState(() => _selectedComponentId = id),
                     ),
                   ],
                 ),
@@ -303,24 +301,22 @@ class _CheckoutComponentScreenState extends State<CheckoutComponentScreen> {
                       child: const Text('Create New Project'),
                     ),
                   ] else
-                    DropdownButtonFormField<String>(
-                      initialValue: _selectedProjectId,
-                      isExpanded: true,
-                      hint: const Text('Select target project'),
-                      items: projects.map((p) {
-                        return DropdownMenuItem(
-                          value: p.id,
-                          child: Row(
-                            children: [
-                              Icon(p.icon, size: 16, color: AppColors.primary),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(p.name, overflow: TextOverflow.ellipsis),
-                              ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
+                    StudioSelectField<String>(
+                      sheetTitle: 'Destination Project',
+                      sheetSubtitle: 'Choose which project receives these units',
+                      placeholder: 'Select target project',
+                      prefixIcon: Icons.folder_outlined,
+                      value: _selectedProjectId,
+                      options: projects
+                          .map((p) => StudioOption(
+                                value: p.id,
+                                label: p.name,
+                                subtitle:
+                                    '${p.status.label} · ${p.totalAllocatedQuantity} unit(s) allocated',
+                                icon: p.icon,
+                                color: ObsidianColors.sage,
+                              ))
+                          .toList(),
                       onChanged: (id) => setState(() => _selectedProjectId = id),
                     ),
                 ],

@@ -49,38 +49,16 @@ class _SpecPickerSheetState extends State<SpecPickerSheet> {
     super.dispose();
   }
 
-  void _addCustomPrompt(String initial) {
-    final ctrl = TextEditingController(text: initial);
-    showDialog(
+  Future<void> _addCustomPrompt(String initial) async {
+    final customKey = await showModalBottomSheet<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Custom Specification'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Specification Name',
-            hintText: 'e.g. ESD Rating, PCB Thickness',
-          ),
-        ),
-        actions: [
-          OutlinedButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final clean = ctrl.text.trim();
-              if (clean.isNotEmpty) {
-                Navigator.pop(ctx);
-                Navigator.pop(context, [clean]);
-              }
-            },
-            child: const Text('Add'),
-          ),
-        ],
-      ),
-    ).then((_) => ctrl.dispose());
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _CustomSpecEditorSheet(initialName: initial),
+    );
+    if (!mounted || customKey == null || customKey.isEmpty) return;
+    Navigator.pop(context, [customKey]);
   }
 
   @override
@@ -322,5 +300,145 @@ class _SpecPickerSheetState extends State<SpecPickerSheet> {
       case SpecValueType.text:
         return 'text';
     }
+  }
+}
+
+/// Dedicated StatefulWidget sheet for entering a custom specification name.
+/// Owns and disposes its TextEditingController & FocusNode cleanly in
+/// State.dispose(), avoiding the '_dependents.isEmpty' route-exit assertion.
+class _CustomSpecEditorSheet extends StatefulWidget {
+  final String initialName;
+
+  const _CustomSpecEditorSheet({this.initialName = ''});
+
+  @override
+  State<_CustomSpecEditorSheet> createState() => _CustomSpecEditorSheetState();
+}
+
+class _CustomSpecEditorSheetState extends State<_CustomSpecEditorSheet> {
+  late final TextEditingController _ctrl;
+  late final FocusNode _focusNode;
+  String? _errorText;
+  bool _submitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initialName);
+    _focusNode = FocusNode();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusNode.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_submitting) return;
+    final clean = _ctrl.text.trim();
+    if (clean.isEmpty) {
+      setState(() => _errorText = 'Enter a specification name.');
+      return;
+    }
+    _submitting = true;
+    Navigator.of(context).pop(clean);
+  }
+
+  void _cancel() {
+    if (_submitting) return;
+    _submitting = true;
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    return Container(
+      decoration: const BoxDecoration(
+        color: ObsidianColors.surfacePrimary,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+        border: Border(
+          top: BorderSide(color: ObsidianColors.outline),
+          left: BorderSide(color: ObsidianColors.outline),
+          right: BorderSide(color: ObsidianColors.outline),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(20, 12, 20, 16 + bottomInset),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: ObsidianColors.outlineStrong,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              Text(
+                'Custom Specification',
+                style: ObsidianTypography.sans(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Add a parameter not listed in the built-in dictionary.',
+                style: ObsidianTypography.sans(
+                  fontSize: 12.5,
+                  color: ObsidianColors.textMuted,
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _ctrl,
+                focusNode: _focusNode,
+                textInputAction: TextInputAction.done,
+                onChanged: (_) {
+                  if (_errorText != null) setState(() => _errorText = null);
+                },
+                onSubmitted: (_) => _submit(),
+                decoration: InputDecoration(
+                  labelText: 'Specification Name',
+                  hintText: 'e.g. ESD Rating, PCB Thickness',
+                  errorText: _errorText,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _cancel,
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: _submit,
+                      child: const Text('Add'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

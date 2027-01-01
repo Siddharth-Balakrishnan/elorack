@@ -10,24 +10,30 @@ class CanvasToolbar extends StatelessWidget {
   final bool isExpanded;
   final bool isArrangeMode;
   final bool showConnections;
+  final bool showProjects;
   final VoidCallback onToggleExpanded;
   final VoidCallback onToggleArrangeMode;
   final VoidCallback onZoomIn;
   final VoidCallback onZoomOut;
   final VoidCallback onFitToView;
   final VoidCallback onToggleConnections;
+  final VoidCallback? onToggleProjects;
+  final VoidCallback? onManageRacks;
 
   const CanvasToolbar({
     super.key,
     required this.isExpanded,
     required this.isArrangeMode,
     required this.showConnections,
+    this.showProjects = true,
     required this.onToggleExpanded,
     required this.onToggleArrangeMode,
     required this.onZoomIn,
     required this.onZoomOut,
     required this.onFitToView,
     required this.onToggleConnections,
+    this.onToggleProjects,
+    this.onManageRacks,
   });
 
   @override
@@ -75,6 +81,19 @@ class CanvasToolbar extends StatelessWidget {
                   onTap: onToggleArrangeMode,
                 ),
                 _buildDivider(),
+                if (onToggleProjects != null) ...[
+                  _buildButton(
+                    icon: showProjects
+                        ? Icons.folder_outlined
+                        : Icons.folder_off_outlined,
+                    tooltip: showProjects
+                        ? 'Hide projects on canvas'
+                        : 'Show projects on canvas',
+                    isActive: showProjects,
+                    activeColor: ObsidianColors.sage,
+                    onTap: onToggleProjects!,
+                  ),
+                ],
                 _buildButton(
                   icon: showConnections ? Icons.hub_rounded : Icons.hub_outlined,
                   tooltip: showConnections
@@ -84,6 +103,14 @@ class CanvasToolbar extends StatelessWidget {
                   activeColor: ObsidianColors.sand,
                   onTap: onToggleConnections,
                 ),
+                if (onManageRacks != null) ...[
+                  _buildDivider(),
+                  _buildButton(
+                    icon: Icons.view_in_ar_outlined,
+                    tooltip: 'Manage racks',
+                    onTap: onManageRacks!,
+                  ),
+                ],
                 _buildDivider(),
                 _buildButton(
                   icon: Icons.add_rounded,

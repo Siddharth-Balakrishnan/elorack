@@ -11,6 +11,7 @@ import '../../core/theme/obsidian_typography.dart';
 import '../../core/widgets/organic_surface.dart';
 import '../../core/widgets/studio_background.dart';
 import '../../core/widgets/studio_header.dart';
+import '../../core/widgets/studio_selectors.dart';
 import '../../models/hardware_component.dart';
 import '../../models/hardware_project.dart';
 import '../../providers/inventory_provider.dart';
@@ -50,13 +51,16 @@ class ProjectProfileScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              DropdownButtonFormField<ProjectStatus>(
-                initialValue: status,
-                decoration: const InputDecoration(labelText: 'Status'),
-                items: ProjectStatus.values
-                    .map((s) => DropdownMenuItem(value: s, child: Text(s.label)))
+              StudioChipSelector<ProjectStatus>(
+                value: status,
+                options: ProjectStatus.values
+                    .map((s) => StudioOption(
+                          value: s,
+                          label: s.label,
+                          color: ObsidianColors.sage,
+                        ))
                     .toList(),
-                onChanged: (s) => setDialogState(() => status = s ?? status),
+                onChanged: (s) => setDialogState(() => status = s),
               ),
               const SizedBox(height: 16),
               Row(

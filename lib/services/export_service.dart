@@ -106,7 +106,7 @@ class ExportService {
     final stamp = exportedAt ?? DateTime.now();
     return encoder.convert({
       'app': 'EloRack',
-      'schemaVersion': 4,
+      'schemaVersion': 5,
       'exportedAt': stamp.toIso8601String(),
       'totalComponents': components.length,
       'components': components.map((c) => c.toJson()).toList(),
@@ -233,7 +233,10 @@ class ExportService {
             'Allocated units ($sum) exceed total stock (${c.totalQuantity}) for "${c.name}".',
           );
         }
-        if (c.inUseQuantity != sum) {
+        // Preserve legitimate unassigned in-use units instead of silently
+        // overwriting them; only raise inUseQuantity if recorded allocations
+        // exceed it (never above totalQuantity, validated above).
+        if (c.inUseQuantity < sum) {
           components[i] = c.copyWith(inUseQuantity: sum);
         }
       }

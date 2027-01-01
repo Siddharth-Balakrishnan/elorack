@@ -14,7 +14,9 @@ import '../../core/widgets/organic_surface.dart';
 import '../../core/widgets/stock_indicator.dart';
 import '../../core/widgets/studio_background.dart';
 import '../../core/widgets/studio_doodles.dart';
+import '../../core/widgets/studio_feedback.dart';
 import '../../core/widgets/studio_header.dart';
+import '../../core/widgets/studio_selectors.dart';
 import '../../features/vault/widgets/annotation_editor_sheet.dart';
 import '../../models/hardware_component.dart';
 import '../../models/workbench_layout.dart';
@@ -43,6 +45,10 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
   int _selectedTab = 0; // 0: Overview, 1: Specs, 2: Usage, 3: History
   String? _hydratedForId;
   int _draftQty = 0;
+  int _lastObservedTotalQty = 0;
+  bool _qtyDirty = false;
+  bool _notesDirty = false;
+  bool _tagsDirty = false;
   final _notesController = TextEditingController();
   final _tagInputController = TextEditingController();
   late List<String> _draftTags = [];
@@ -55,11 +61,40 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
   }
 
   void _hydrateDraft(HardwareComponent comp) {
-    if (_hydratedForId == comp.id) return;
-    _hydratedForId = comp.id;
-    _draftQty = comp.totalQuantity;
-    _notesController.text = comp.notes ?? '';
-    _draftTags = List<String>.from(comp.tags);
+    if (_hydratedForId != comp.id) {
+      _hydratedForId = comp.id;
+      _draftQty = comp.totalQuantity;
+      _lastObservedTotalQty = comp.totalQuantity;
+      _qtyDirty = false;
+      _notesDirty = false;
+      _tagsDirty = false;
+      _notesController.text = comp.notes ?? '';
+      _draftTags = List<String>.from(comp.tags);
+      return;
+    }
+
+    // Keep live persisted stock synced immediately unless user intentionally
+    // edited the quantity stepper without saving yet.
+    if (comp.totalQuantity != _lastObservedTotalQty) {
+      _lastObservedTotalQty = comp.totalQuantity;
+      if (!_qtyDirty) {
+        _draftQty = comp.totalQuantity;
+      }
+    }
+    if (!_notesDirty && _notesController.text != (comp.notes ?? '')) {
+      _notesController.text = comp.notes ?? '';
+    }
+    if (!_tagsDirty && !_listEquals(_draftTags, comp.tags)) {
+      _draftTags = List<String>.from(comp.tags);
+    }
+  }
+
+  bool _listEquals(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   Future<void> _launchUrl(String urlString) async {
@@ -67,49 +102,48 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
     if (uri != null && await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: ObsidianColors.coralTint,
-          content: Text('Could not open URL: $urlString'),
-        ),
-      );
+      StudioFeedback.error(context, 'Could not open URL: $urlString');
     }
   }
 
   Future<void> _saveOverview(HardwareComponent comp) async {
-    if (_draftQty < comp.inUseQuantity) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: ObsidianColors.coralTint,
-          content: Text(
-            'Quantity cannot be below ${comp.inUseQuantity} unit(s) currently in use.',
-          ),
-        ),
+    // Only apply quantity if user explicitly edited the stepper; never let a
+    // stale draft overwrite a newer restock/receipt/audit count!
+    final effectiveQty = _qtyDirty ? _draftQty : comp.totalQuantity;
+    if (effectiveQty < comp.inUseQuantity) {
+      StudioFeedback.warning(
+        context,
+        'Quantity cannot be below ${comp.inUseQuantity} unit(s) currently in use.',
       );
       return;
     }
 
     try {
       final updated = comp.copyWith(
-        totalQuantity: _draftQty,
-        tags: _draftTags,
-        notes: _notesController.text.trim().isNotEmpty
-            ? _notesController.text.trim()
-            : null,
+        totalQuantity: effectiveQty,
+        tags: _tagsDirty ? _draftTags : comp.tags,
+        notes: _notesDirty
+            ? (_notesController.text.trim().isNotEmpty
+                ? _notesController.text.trim()
+                : null)
+            : comp.notes,
       );
       await context.read<InventoryProvider>().updateComponent(updated);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Component updated.')),
-        );
+        setState(() {
+          _qtyDirty = false;
+          _notesDirty = false;
+          _tagsDirty = false;
+          _lastObservedTotalQty = effectiveQty;
+          _draftQty = effectiveQty;
+        });
+        StudioFeedback.success(context, 'Component updated.');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: ObsidianColors.coralTint,
-            content: Text(e.toString().replaceAll('Exception: ', '')),
-          ),
+        StudioFeedback.error(
+          context,
+          e.toString().replaceAll('Exception: ', ''),
         );
       }
     }
@@ -153,7 +187,10 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
     );
     ctrl.dispose();
     if (parsed != null && mounted) {
-      setState(() => _draftQty = parsed);
+      setState(() {
+        _draftQty = parsed;
+        _qtyDirty = parsed != comp.totalQuantity;
+      });
     }
   }
 
@@ -170,7 +207,10 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
           onSubmitted: (v) {
             final t = v.trim();
             if (t.isNotEmpty && !_draftTags.contains(t)) {
-              setState(() => _draftTags.add(t));
+              setState(() {
+                _draftTags.add(t);
+                _tagsDirty = true;
+              });
             }
             Navigator.pop(ctx);
           },
@@ -184,7 +224,10 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
             onPressed: () {
               final t = _tagInputController.text.trim();
               if (t.isNotEmpty && !_draftTags.contains(t)) {
-                setState(() => _draftTags.add(t));
+                setState(() {
+                  _draftTags.add(t);
+                  _tagsDirty = true;
+                });
               }
               Navigator.pop(ctx);
             },
@@ -240,11 +283,16 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
                           ? noteCtrl.text.trim()
                           : null,
                     );
-                setState(() => _draftQty = comp.totalQuantity + qty);
+                setState(() {
+                  _draftQty = comp.totalQuantity + qty;
+                  _lastObservedTotalQty = comp.totalQuantity + qty;
+                  _qtyDirty = false;
+                });
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Restocked ${AppTypography.units(qty)}.')),
+                  StudioFeedback.success(
+                    context,
+                    'Restocked ${AppTypography.units(qty)}.',
                   );
                 }
               }
@@ -302,20 +350,20 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
                           ? noteCtrl.text.trim()
                           : null,
                     );
-                setState(() => _draftQty = v);
+                setState(() {
+                  _draftQty = v;
+                  _lastObservedTotalQty = v;
+                  _qtyDirty = false;
+                });
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Audit adjustment saved.')),
-                  );
+                  StudioFeedback.success(context, 'Audit adjustment saved.');
                 }
               } catch (e) {
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      backgroundColor: ObsidianColors.coralTint,
-                      content: Text(e.toString().replaceAll('Exception: ', '')),
-                    ),
+                  StudioFeedback.error(
+                    context,
+                    e.toString().replaceAll('Exception: ', ''),
                   );
                 }
               }
@@ -327,44 +375,27 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
     );
   }
 
-  void _showDeleteDialog(HardwareComponent comp) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Component'),
-        content: Text('Delete "${comp.name}" from EloRack? This cannot be undone.'),
-        actions: [
-          OutlinedButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              try {
-                await context.read<InventoryProvider>().deleteComponent(comp.id);
-                if (ctx.mounted) Navigator.pop(ctx);
-                if (mounted) context.pop();
-              } catch (e) {
-                if (ctx.mounted) Navigator.pop(ctx);
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      backgroundColor: ObsidianColors.coralTint,
-                      content: Text(e.toString().replaceAll('Exception: ', '')),
-                    ),
-                  );
-                }
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: ObsidianColors.coralTint,
-              foregroundColor: ObsidianColors.coral,
-            ),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+  Future<void> _showDeleteDialog(HardwareComponent comp) async {
+    final confirmed = await StudioConfirmDialog.show(
+      context,
+      title: 'Delete Component?',
+      message: 'Delete "${comp.name}" from EloRack? This cannot be undone.',
+      confirmLabel: 'Delete',
+      destructive: true,
+      icon: Icons.delete_outline_rounded,
     );
+    if (!confirmed || !mounted) return;
+    try {
+      await context.read<InventoryProvider>().deleteComponent(comp.id);
+      if (mounted) context.pop();
+    } catch (e) {
+      if (mounted) {
+        StudioFeedback.error(
+          context,
+          e.toString().replaceAll('Exception: ', ''),
+        );
+      }
+    }
   }
 
   @override
@@ -572,18 +603,21 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
                                     ),
                                   ),
                                 ),
-                                const Spacer(),
-                                if (warnings.isNotEmpty)
-                                  GestureDetector(
-                                    onTap: () => AnnotationEditorSheet.show(
-                                      context,
-                                      existing: warnings.first,
-                                    ),
-                                    child: WarningStickerBadge(
-                                      text: warnings.first.text,
-                                      rotation: -0.11,
+                                if (warnings.isNotEmpty) ...[
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: GestureDetector(
+                                      onTap: () => AnnotationEditorSheet.show(
+                                        context,
+                                        existing: warnings.first,
+                                      ),
+                                      child: WarningStickerBadge(
+                                        text: warnings.first.text,
+                                        rotation: -0.11,
+                                      ),
                                     ),
                                   ),
+                                ],
                               ],
                             ),
                             const SizedBox(height: 10),
@@ -916,7 +950,10 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
               children: [
                 IconButton(
                   onPressed: _draftQty > comp.inUseQuantity
-                      ? () => setState(() => _draftQty--)
+                      ? () => setState(() {
+                            _draftQty--;
+                            _qtyDirty = _draftQty != comp.totalQuantity;
+                          })
                       : null,
                   icon: const Icon(Icons.remove_rounded, size: 18),
                   constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
@@ -938,7 +975,10 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
                   ),
                 ),
                 IconButton(
-                  onPressed: () => setState(() => _draftQty++),
+                  onPressed: () => setState(() {
+                    _draftQty++;
+                    _qtyDirty = _draftQty != comp.totalQuantity;
+                  }),
                   icon: const Icon(Icons.add_rounded, size: 18),
                   constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
                 ),
@@ -946,6 +986,36 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
             ),
           ),
         ),
+        if (_qtyDirty && _draftQty != comp.totalQuantity) ...[
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerRight,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(999),
+              onTap: () => setState(() {
+                _draftQty = comp.totalQuantity;
+                _qtyDirty = false;
+              }),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: ObsidianColors.amberTint,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: ObsidianColors.amber.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Text(
+                  'Unsaved draft · Live stock is ${comp.totalQuantity} (tap to sync)',
+                  style: ObsidianTypography.mono(
+                    fontSize: 10,
+                    color: ObsidianColors.amber,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 10),
 
         // Location Row
@@ -1014,7 +1084,10 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
                       ),
                       const SizedBox(width: 4),
                       GestureDetector(
-                        onTap: () => setState(() => _draftTags.remove(tag)),
+                        onTap: () => setState(() {
+                          _draftTags.remove(tag);
+                          _tagsDirty = true;
+                        }),
                         child: const Icon(
                           Icons.close_rounded,
                           size: 13,
@@ -1082,6 +1155,7 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
               Expanded(
                 child: TextField(
                   controller: _notesController,
+                  onChanged: (_) => _notesDirty = true,
                   maxLines: 3,
                   minLines: 2,
                   style: ObsidianTypography.sans(
@@ -1341,33 +1415,40 @@ class _ComponentDetailsScreenState extends State<ComponentDetailsScreen> {
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           Expanded(
-                            flex: 2,
-                            child: Text(
-                              comp.specs.entries.elementAt(i).key,
-                              style: ObsidianTypography.sans(
-                                fontSize: 12.5,
-                                color: ObsidianColors.textSecondary,
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  comp.specs.entries.elementAt(i).key,
+                                  style: ObsidianTypography.sans(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    color: ObsidianColors.textMuted,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  comp.specs.entries.elementAt(i).value.isEmpty
+                                      ? 'Tap to set'
+                                      : comp.specs.entries.elementAt(i).value,
+                                  style: ObsidianTypography.mono(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: comp.specs.entries
+                                            .elementAt(i)
+                                            .value
+                                            .isEmpty
+                                        ? ObsidianColors.sand
+                                        : ObsidianColors.textPrimary,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          Expanded(
-                            flex: 3,
-                            child: Text(
-                              comp.specs.entries.elementAt(i).value.isEmpty
-                                  ? 'Tap to set'
-                                  : comp.specs.entries.elementAt(i).value,
-                              style: ObsidianTypography.mono(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: comp.specs.entries.elementAt(i).value.isEmpty
-                                    ? ObsidianColors.sand
-                                    : ObsidianColors.textPrimary,
-                              ),
-                            ),
-                          ),
+                          const SizedBox(width: 8),
                           const Icon(
                             Icons.edit_outlined,
-                            size: 14,
+                            size: 15,
                             color: ObsidianColors.textMuted,
                           ),
                         ],

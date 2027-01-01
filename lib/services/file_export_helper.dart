@@ -71,6 +71,16 @@ class FileExportHelper {
     return null;
   }
 
+  /// Opens a user-selected local image via Android SAF (no broad storage
+  /// permissions) and returns a temporary readable file path for offline
+  /// barcode/QR decoding. Caller should delete the temp file when finished.
+  static Future<String?> pickImagePath() async {
+    if (!kIsWeb && Platform.isAndroid) {
+      return _channel.invokeMethod<String>('pickImageFile');
+    }
+    return null;
+  }
+
   static File _uniqueFile(Directory dir, String fileName) {
     final dot = fileName.lastIndexOf('.');
     final stem = dot > 0 ? fileName.substring(0, dot) : fileName;

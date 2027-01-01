@@ -385,6 +385,25 @@ class ProcurementProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  /// Deletes a completely unreceived order (pending or cancelled with 0 received).
+  /// Refuses deletion if any stock or receipt history exists so physical inventory
+  /// and audit history are never silently erased.
+  Future<void> deletePendingOrder(String orderId) async {
+    final idx = _orders.indexWhere((o) => o.id == orderId);
+    if (idx == -1) return;
+    final order = _orders[idx];
+    final hasReceipts = order.appliedReceiptIds.isNotEmpty ||
+        order.items.any((i) => i.receivedQuantity > 0);
+    if (hasReceipts) {
+      throw Exception(
+        'This order already has received stock or receipt history. Cancel any remaining quantity instead of deleting.',
+      );
+    }
+    _orders.removeAt(idx);
+    await _storage.saveOrders(_orders);
+    notifyListeners();
+  }
+
   Future<void> updateOrderStatus(String orderId, OrderStatus status) async {
     final idx = _orders.indexWhere((o) => o.id == orderId);
     if (idx == -1) return;

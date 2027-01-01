@@ -79,7 +79,7 @@ class HardwareAssetResolver {
       }
     }
 
-    // 4. Procedural known footprint (e.g. PN532 NFC module red antenna PCB)
+    // 4. Distinctive original procedural hardware footprints (exact model identity)
     final procSource = registry.findSourceById('elorack_procedural') ??
         registry.effectiveSources.last;
     if (normName.contains('pn532') || normSku.contains('pn532')) {
@@ -87,6 +87,91 @@ class HardwareAssetResolver {
         tier: AssetRepresentationType.procedural,
         source: procSource,
         proceduralKind: 'pn532_nfc',
+      );
+    }
+    if ((normName.contains('arduino') && normName.contains('mega')) ||
+        normName.contains('mega 2560') ||
+        normName.contains('mega2560')) {
+      return ResolvedHardwareAsset(
+        tier: AssetRepresentationType.procedural,
+        source: procSource,
+        proceduralKind: 'arduino_mega',
+      );
+    }
+    if ((normName.contains('arduino') && normName.contains('uno')) ||
+        (normName.contains('ardiuno') && normName.contains('r3')) ||
+        RegExp(r'\buno\s*r[234]\b').hasMatch(normName)) {
+      return ResolvedHardwareAsset(
+        tier: AssetRepresentationType.procedural,
+        source: procSource,
+        proceduralKind: 'arduino_uno',
+      );
+    }
+    if (normName.contains('pico w') ||
+        normName.contains('pico-w') ||
+        normName.contains('pico 2 w')) {
+      return ResolvedHardwareAsset(
+        tier: AssetRepresentationType.procedural,
+        source: procSource,
+        proceduralKind: 'rpi_pico_w',
+      );
+    }
+    if (normName.contains('pico') || normName.contains('rp2040')) {
+      return ResolvedHardwareAsset(
+        tier: AssetRepresentationType.procedural,
+        source: procSource,
+        proceduralKind: 'rpi_pico',
+      );
+    }
+    if (normName.contains('oled') ||
+        normName.contains('ssd1306') ||
+        normName.contains('sh1106') ||
+        normName.contains('128o064') ||
+        normName.contains('128x64')) {
+      return ResolvedHardwareAsset(
+        tier: AssetRepresentationType.procedural,
+        source: procSource,
+        proceduralKind: 'oled_display',
+      );
+    }
+    if (normName.contains('electrolytic') ||
+        RegExp(r'\belec.*cap').hasMatch(normName)) {
+      return ResolvedHardwareAsset(
+        tier: AssetRepresentationType.procedural,
+        source: procSource,
+        proceduralKind: 'electrolytic_cap',
+      );
+    }
+    if (normName.contains('ceramic') && normName.contains('cap')) {
+      return ResolvedHardwareAsset(
+        tier: AssetRepresentationType.procedural,
+        source: procSource,
+        proceduralKind: 'ceramic_cap',
+      );
+    }
+    if (normName.contains('capacitor') ||
+        tags.any((t) => t.toLowerCase() == 'capacitor')) {
+      return ResolvedHardwareAsset(
+        tier: AssetRepresentationType.procedural,
+        source: procSource,
+        proceduralKind: 'ceramic_cap',
+      );
+    }
+    if (normName.contains('jumper') ||
+        normName.contains('dupont') ||
+        normName.contains('breadboard wire')) {
+      return ResolvedHardwareAsset(
+        tier: AssetRepresentationType.procedural,
+        source: procSource,
+        proceduralKind: 'jumper_wires',
+      );
+    }
+    if (normName.contains('esp32') &&
+        (normName.contains('devkit') || normName.contains('nodemcu'))) {
+      return ResolvedHardwareAsset(
+        tier: AssetRepresentationType.procedural,
+        source: procSource,
+        proceduralKind: 'esp32_devkit',
       );
     }
 

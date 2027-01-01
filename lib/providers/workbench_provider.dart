@@ -107,6 +107,82 @@ class WorkbenchProvider with ChangeNotifier {
   bool get hasPinnedNodes =>
       _racks.any((r) => r.isPinned) || _projectNodes.any((n) => n.isPinned);
 
+  RackLayout? getRackById(String rackId) {
+    final norm = rackId.trim().toLowerCase();
+    try {
+      return _racks.firstWhere((r) => r.rackId.toLowerCase() == norm);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Creates a new explicit physical storage rack with a stable persisted ID.
+  Future<RackLayout> createRack({
+    required String code,
+    required String name,
+    String? rackId,
+    double? x,
+    double? y,
+  }) async {
+    final cleanCode = code.trim().isEmpty ? 'Rack' : code.trim();
+    final cleanName = name.trim().isEmpty ? 'Storage' : name.trim();
+    final slugBase = cleanCode
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    var resolvedId = (rackId != null && rackId.trim().isNotEmpty)
+        ? rackId.trim().toLowerCase()
+        : (slugBase.isNotEmpty ? slugBase : 'rack-${_uuid.v4().substring(0, 6)}');
+    var suffix = 2;
+    while (_racks.any((r) => r.rackId.toLowerCase() == resolvedId)) {
+      resolvedId = '$slugBase-$suffix';
+      suffix++;
+    }
+
+    final col = _racks.length % 2;
+    final row = _racks.length ~/ 2;
+    final rack = RackLayout(
+      rackId: resolvedId,
+      code: cleanCode,
+      name: cleanName,
+      x: x ?? (col == 0 ? 20 : 348),
+      y: y ?? (44 + row * 340.0),
+      variant: _racks.length % 7,
+      isPinned: false,
+    );
+    _racks.add(rack);
+    await _storage.saveRacks(_racks);
+    notifyListeners();
+    return rack;
+  }
+
+  Future<void> updateRackMeta(
+    String rackId, {
+    required String code,
+    required String name,
+  }) async {
+    final norm = rackId.trim().toLowerCase();
+    final idx = _racks.indexWhere((r) => r.rackId.toLowerCase() == norm);
+    if (idx != -1) {
+      _racks[idx] = _racks[idx].copyWith(
+        code: code.trim().isEmpty ? _racks[idx].code : code.trim(),
+        name: name.trim().isEmpty ? _racks[idx].name : name.trim(),
+      );
+      await _storage.saveRacks(_racks);
+      notifyListeners();
+    } else {
+      await createRack(code: code, name: name, rackId: norm);
+    }
+  }
+
+  /// Removes a rack layout record (caller ensures components are reassigned first).
+  Future<void> deleteRack(String rackId) async {
+    final norm = rackId.trim().toLowerCase();
+    _racks.removeWhere((r) => r.rackId.toLowerCase() == norm);
+    await _storage.saveRacks(_racks);
+    notifyListeners();
+  }
+
   Future<void> moveRack(
     String rackId,
     double x,

@@ -12,6 +12,7 @@ class SettingsProvider with ChangeNotifier {
   bool _autoSync = true;
   bool _barcodeVibrate = true;
   bool _showConnections = true;
+  bool _showProjects = true;
   bool _showIllustrationCredits = true;
   bool _showMinimap = true;
   int _avatarVariant = 0;
@@ -33,6 +34,7 @@ class SettingsProvider with ChangeNotifier {
     _autoSync = data['autoSync'] as bool? ?? true;
     _barcodeVibrate = data['barcodeVibrate'] as bool? ?? true;
     _showConnections = data['showConnections'] as bool? ?? true;
+    _showProjects = data['showProjects'] as bool? ?? true;
     _showIllustrationCredits = data['showIllustrationCredits'] as bool? ?? true;
     _showMinimap = data['showMinimap'] as bool? ?? true;
     _avatarVariant = (data['avatarVariant'] as num?)?.toInt() ?? 0;
@@ -50,6 +52,7 @@ class SettingsProvider with ChangeNotifier {
   bool get autoSync => _autoSync;
   bool get barcodeVibrate => _barcodeVibrate;
   bool get showConnections => _showConnections;
+  bool get showProjects => _showProjects;
   bool get showIllustrationCredits => _showIllustrationCredits;
   bool get showMinimap => _showMinimap;
   int get avatarVariant => _avatarVariant;
@@ -110,6 +113,12 @@ class SettingsProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setShowProjects(bool val) async {
+    _showProjects = val;
+    await _persist();
+    notifyListeners();
+  }
+
   Future<void> setShowIllustrationCredits(bool val) async {
     _showIllustrationCredits = val;
     await _persist();
@@ -150,6 +159,7 @@ class SettingsProvider with ChangeNotifier {
         'autoSync': _autoSync,
         'barcodeVibrate': _barcodeVibrate,
         'showConnections': _showConnections,
+        'showProjects': _showProjects,
         'showIllustrationCredits': _showIllustrationCredits,
         'showMinimap': _showMinimap,
         'avatarVariant': _avatarVariant,
@@ -167,6 +177,7 @@ class SettingsProvider with ChangeNotifier {
     _autoSync = data['autoSync'] as bool? ?? _autoSync;
     _barcodeVibrate = data['barcodeVibrate'] as bool? ?? _barcodeVibrate;
     _showConnections = data['showConnections'] as bool? ?? _showConnections;
+    _showProjects = data['showProjects'] as bool? ?? _showProjects;
     _showIllustrationCredits =
         data['showIllustrationCredits'] as bool? ?? _showIllustrationCredits;
     _showMinimap = data['showMinimap'] as bool? ?? _showMinimap;

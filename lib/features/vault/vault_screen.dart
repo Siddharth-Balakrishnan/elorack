@@ -9,8 +9,10 @@ import '../../core/theme/obsidian_tokens.dart';
 import '../../core/theme/obsidian_typography.dart';
 import '../../core/widgets/studio_background.dart';
 import '../../core/widgets/studio_doodles.dart';
+import '../../core/widgets/studio_feedback.dart';
 import '../../models/hardware_component.dart';
 import '../../models/hardware_project.dart';
+import '../../models/purchase_order.dart';
 import '../../models/workbench_layout.dart';
 import '../../providers/inventory_provider.dart';
 import '../../providers/procurement_provider.dart';
@@ -19,6 +21,7 @@ import '../../providers/settings_provider.dart';
 import '../../providers/workbench_provider.dart';
 import '../../widgets/low_stock_sheet.dart';
 import '../../widgets/quick_add_sheet.dart';
+import '../../widgets/rack_management_sheet.dart';
 import 'canvas/canvas_toolbar.dart';
 import 'canvas/connection_painter.dart';
 import 'canvas/minimap.dart';
@@ -68,17 +71,13 @@ class _VaultScreenState extends State<VaultScreen>
   Offset _lastWorldOrigin = Offset.zero;
 
   ResolvedWorkbenchLayout _resolveLayout({
-    required InventoryProvider inventory,
-    required ProjectProvider projectProvider,
-    required WorkbenchProvider workbench,
-    required ProcurementProvider procurement,
+    required List<HardwareComponent> components,
+    required List<HardwareProject> projects,
+    required List<RackLayout> racks,
+    required List<ProjectNodeLayout> projNodes,
+    required List<WorkbenchAnnotation> notes,
+    required List<PurchaseOrder> pendingOrders,
   }) {
-    final components = inventory.components;
-    final projects = projectProvider.projects;
-    final racks = workbench.racks;
-    final projNodes = workbench.projectNodes;
-    final notes = workbench.annotations;
-    final pendingOrders = procurement.pendingOrders;
 
     final sb = StringBuffer()
       ..write('c:')
@@ -486,13 +485,19 @@ class _VaultScreenState extends State<VaultScreen>
       arrangedProjects,
       resetPins: resetPins,
     );
+    _cachedLayoutKey = null;
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          duration: Duration(milliseconds: 1100),
-          content: Text('Workbench auto-arranged cleanly.'),
-        ),
+      StudioFeedback.success(
+        context,
+        resetPins
+            ? 'All racks and projects reset cleanly.'
+            : 'Workbench auto-arranged cleanly.',
       );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final next = _cachedLayout;
+        if (next != null) _fitToView(next);
+      });
     }
   }
 
@@ -821,12 +826,59 @@ class _VaultScreenState extends State<VaultScreen>
     final lowStockCount = inventory.lowStockComponents.length;
     final pendingOrdersCount = procurement.pendingOrdersCount;
 
+    final filteredComponents = components
+        .where((c) => _filter.matches(c, procurement))
+        .toList();
+    final filteredIds = filteredComponents.map((c) => c.id).toSet();
+    final isFiltering = !_filter.isEmpty;
+
+    // True Canvas Filtering & Show Projects toggle (never mutates persisted layout!)
+    final visibleComponents = isFiltering ? filteredComponents : components;
+    final visibleRackIds = visibleComponents.map((c) => c.effectiveRackId).toSet();
+    final visibleRacks = isFiltering
+        ? workbench.racks.where((r) => visibleRackIds.contains(r.rackId)).toList()
+        : workbench.racks;
+    final visibleProjects = !settings.showProjects
+        ? const <HardwareProject>[]
+        : (isFiltering
+            ? projects
+                .where((p) => p.allocations.any(
+                      (a) => a.quantity > 0 && filteredIds.contains(a.componentId),
+                    ))
+                .toList()
+            : projects);
+    final visibleProjectIds = visibleProjects.map((p) => p.id).toSet();
+    final visibleNotes = workbench.annotations.where((a) {
+      if (a.attachedType == AnnotationAttachmentType.component &&
+          a.attachedId != null) {
+        return !isFiltering || filteredIds.contains(a.attachedId);
+      }
+      if (a.attachedType == AnnotationAttachmentType.project &&
+          a.attachedId != null) {
+        return settings.showProjects && visibleProjectIds.contains(a.attachedId);
+      }
+      if (a.attachedType == AnnotationAttachmentType.rack &&
+          a.attachedId != null) {
+        return !isFiltering || visibleRackIds.contains(a.attachedId);
+      }
+      return true;
+    }).toList();
+    final visibleOrders = isFiltering
+        ? procurement.pendingOrders
+            .where((o) => o.items.any(
+                  (i) => i.componentId != null && filteredIds.contains(i.componentId),
+                ))
+            .toList()
+        : procurement.pendingOrders;
+
     // Geometry-only memoized layout (live component/project objects resolved below!)
     final layout = _resolveLayout(
-      inventory: inventory,
-      projectProvider: projectProvider,
-      workbench: workbench,
-      procurement: procurement,
+      components: visibleComponents,
+      projects: visibleProjects,
+      racks: visibleRacks,
+      projNodes: workbench.projectNodes,
+      notes: visibleNotes,
+      pendingOrders: visibleOrders,
     );
 
     final compRects = layout.componentRects;
@@ -859,11 +911,6 @@ class _VaultScreenState extends State<VaultScreen>
         });
       }
     }
-
-    final filteredComponents = components
-        .where((c) => _filter.matches(c, procurement))
-        .toList();
-    final filteredIds = filteredComponents.map((c) => c.id).toSet();
 
     final query = _searchController.text.trim().toLowerCase();
     final searchMatches = query.isEmpty
@@ -1272,28 +1319,21 @@ class _VaultScreenState extends State<VaultScreen>
                                       .toList();
                                   final localPos =
                                       layout.toLocalOffset(rack.position);
-                                  final regionWidget = Opacity(
-                                    opacity: _filter.isEmpty ||
-                                            liveMembers.any((c) =>
-                                                filteredIds.contains(c.id))
-                                        ? 1.0
-                                        : 0.32,
-                                    child: VaultRackRegion(
-                                      rack: rack,
-                                      components: liveMembers,
-                                      lod: _lod,
-                                      isArrangeMode: _isArrangeMode,
-                                      highlightedComponentId:
-                                          _highlightedComponentId,
-                                      selectedComponentId: _selectedComponentId,
-                                      onComponentTap: (c) =>
-                                          context.push('/component/${c.id}'),
-                                      onComponentLongPress: (c) =>
-                                          _showComponentActionsSheet(
-                                        context,
-                                        c,
-                                        compRects[c.id],
-                                      ),
+                                  final regionWidget = VaultRackRegion(
+                                    rack: rack,
+                                    components: liveMembers,
+                                    lod: _lod,
+                                    isArrangeMode: _isArrangeMode,
+                                    highlightedComponentId:
+                                        _highlightedComponentId,
+                                    selectedComponentId: _selectedComponentId,
+                                    onComponentTap: (c) =>
+                                        context.push('/component/${c.id}'),
+                                    onComponentLongPress: (c) =>
+                                        _showComponentActionsSheet(
+                                      context,
+                                      c,
+                                      compRects[c.id],
                                     ),
                                   );
                                   return Positioned(
@@ -1354,9 +1394,10 @@ class _VaultScreenState extends State<VaultScreen>
                                 ),
                               ),
 
-                              // Layer 4: Live Project nodes (draggable freely in EVERY direction incl. negative X/Y)
-                              for (final p in projects)
-                                if (projectRects.containsKey(p.id))
+                              // Layer 4: Live Project nodes (hidden cleanly when Show Projects is off)
+                              if (settings.showProjects)
+                                for (final p in visibleProjects)
+                                  if (projectRects.containsKey(p.id))
                                   Builder(builder: (_) {
                                     final localRect =
                                         layout.toLocalRect(projectRects[p.id]!);
@@ -1560,6 +1601,19 @@ class _VaultScreenState extends State<VaultScreen>
                                     ),
                                   ),
                                 ),
+                                const SizedBox(width: 10),
+                                GestureDetector(
+                                  onTap: () =>
+                                      RackManagementSheet.show(context),
+                                  child: Text(
+                                    'Racks',
+                                    style: ObsidianTypography.sans(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: ObsidianColors.sand,
+                                    ),
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -1593,6 +1647,7 @@ class _VaultScreenState extends State<VaultScreen>
                           isExpanded: _isToolbarExpanded,
                           isArrangeMode: _isArrangeMode,
                           showConnections: settings.showConnections,
+                          showProjects: settings.showProjects,
                           onToggleExpanded: () => setState(
                             () => _isToolbarExpanded = !_isToolbarExpanded,
                           ),
@@ -1607,8 +1662,61 @@ class _VaultScreenState extends State<VaultScreen>
                           ),
                           onToggleConnections: () => settings
                               .setShowConnections(!settings.showConnections),
+                          onToggleProjects: () =>
+                              settings.setShowProjects(!settings.showProjects),
+                          onManageRacks: () =>
+                              RackManagementSheet.show(context),
                         ),
                       ),
+
+                      if (components.isNotEmpty && isFiltering && filteredComponents.isEmpty)
+                        Center(
+                          child: Container(
+                            margin: const EdgeInsets.all(32),
+                            padding: const EdgeInsets.all(24),
+                            decoration: BoxDecoration(
+                              color: ObsidianColors.surfacePrimary.withValues(alpha: 0.96),
+                              borderRadius: BorderRadius.circular(22),
+                              border: Border.all(color: ObsidianColors.outline),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.filter_alt_off_rounded,
+                                  size: 40,
+                                  color: ObsidianColors.sand,
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'No matching components',
+                                  style: ObsidianTypography.sans(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w600,
+                                    color: ObsidianColors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Clear or relax your active filters to restore the full workbench.',
+                                  textAlign: TextAlign.center,
+                                  style: ObsidianTypography.sans(
+                                    fontSize: 12.5,
+                                    color: ObsidianColors.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                OutlinedButton.icon(
+                                  onPressed: () => setState(
+                                    () => _filter = VaultFilterState.empty,
+                                  ),
+                                  icon: const Icon(Icons.close_rounded, size: 17),
+                                  label: const Text('Clear Filters'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
 
                       if (components.isEmpty)
                         Center(

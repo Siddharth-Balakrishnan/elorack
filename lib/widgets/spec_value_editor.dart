@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/theme/obsidian_colors.dart';
 import '../core/theme/obsidian_typography.dart';
+import '../core/widgets/studio_selectors.dart';
 import '../models/spec_field.dart';
 import '../services/spec_dictionary_service.dart';
 
@@ -257,37 +258,43 @@ class _SpecValueEditorSheetState extends State<SpecValueEditorSheet> {
           decoration: const InputDecoration(hintText: 'e.g. 3.3'),
         );
       case SpecValueType.numberUnit:
-        return Row(
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              flex: 3,
-              child: TextField(
-                controller: _textCtrl,
-                autofocus: true,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Value'),
-              ),
+            TextField(
+              controller: _textCtrl,
+              autofocus: true,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true, signed: true),
+              decoration: const InputDecoration(labelText: 'Value'),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 2,
-              child: DropdownButtonFormField<String>(
-                initialValue: def.units.contains(_selectedUnit)
+            if (def.units.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Unit',
+                style: ObsidianTypography.sans(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: ObsidianColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              StudioChipSelector<String>(
+                mono: true,
+                value: def.units.contains(_selectedUnit)
                     ? _selectedUnit
-                    : (def.units.isNotEmpty ? def.units.first : null),
-                decoration: const InputDecoration(labelText: 'Unit'),
-                items: def.units
-                    .map((u) => DropdownMenuItem(value: u, child: Text(u)))
+                    : def.units.first,
+                options: def.units
+                    .map((u) => StudioOption(value: u, label: u))
                     .toList(),
-                onChanged: (v) =>
-                    setState(() => _selectedUnit = v ?? _selectedUnit),
+                onChanged: (v) => setState(() => _selectedUnit = v),
               ),
-            ),
+            ],
           ],
         );
       case SpecValueType.rangeUnit:
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
@@ -318,18 +325,28 @@ class _SpecValueEditorSheetState extends State<SpecValueEditorSheet> {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<String>(
-              initialValue: def.units.contains(_selectedUnit)
-                  ? _selectedUnit
-                  : (def.units.isNotEmpty ? def.units.first : null),
-              decoration: const InputDecoration(labelText: 'Unit'),
-              items: def.units
-                  .map((u) => DropdownMenuItem(value: u, child: Text(u)))
-                  .toList(),
-              onChanged: (v) =>
-                  setState(() => _selectedUnit = v ?? _selectedUnit),
-            ),
+            if (def.units.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Unit',
+                style: ObsidianTypography.sans(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: ObsidianColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              StudioChipSelector<String>(
+                mono: true,
+                value: def.units.contains(_selectedUnit)
+                    ? _selectedUnit
+                    : def.units.first,
+                options: def.units
+                    .map((u) => StudioOption(value: u, label: u))
+                    .toList(),
+                onChanged: (v) => setState(() => _selectedUnit = v),
+              ),
+            ],
           ],
         );
       case SpecValueType.singleSelect:

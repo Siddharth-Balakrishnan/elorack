@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
+import '../../core/theme/obsidian_colors.dart';
+import '../../core/widgets/studio_selectors.dart';
 import '../../models/hardware_project.dart';
 import '../../providers/project_provider.dart';
 import '../../widgets/glass_background.dart';
@@ -340,35 +342,48 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: DropdownButtonFormField<ProjectPriority>(
-                            initialValue: _priority,
-                            decoration: const InputDecoration(
-                              labelText: 'Priority',
-                            ),
-                            items: ProjectPriority.values.map((p) {
-                              return DropdownMenuItem(
-                                value: p,
-                                child: Text(p.label),
-                              );
-                            }).toList(),
-                            onChanged: (p) => setState(() => _priority = p ?? _priority),
+                          child: StudioSelectField<ProjectPriority>(
+                            label: 'Priority',
+                            sheetTitle: 'Project Priority',
+                            searchable: false,
+                            value: _priority,
+                            options: ProjectPriority.values
+                                .map((p) => StudioOption(
+                                      value: p,
+                                      label: p.label,
+                                      color: p == ProjectPriority.high
+                                          ? ObsidianColors.coral
+                                          : p == ProjectPriority.medium
+                                              ? ObsidianColors.amber
+                                              : ObsidianColors.sage,
+                                      icon: Icons.flag_outlined,
+                                    ))
+                                .toList(),
+                            onChanged: (p) => setState(() => _priority = p),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<ProjectStatus>(
-                      initialValue: _status,
-                      decoration: const InputDecoration(
-                        labelText: 'Current Status',
+                    Text(
+                      'Current Status',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
                       ),
-                      items: ProjectStatus.values.map((s) {
-                        return DropdownMenuItem(
-                          value: s,
-                          child: Text(s.label),
-                        );
-                      }).toList(),
-                      onChanged: (s) => setState(() => _status = s ?? _status),
+                    ),
+                    const SizedBox(height: 8),
+                    StudioChipSelector<ProjectStatus>(
+                      value: _status,
+                      options: ProjectStatus.values
+                          .map((s) => StudioOption(
+                                value: s,
+                                label: s.label,
+                                color: ObsidianColors.sage,
+                              ))
+                          .toList(),
+                      onChanged: (s) => setState(() => _status = s),
                     ),
                     const SizedBox(height: 16),
                     Row(

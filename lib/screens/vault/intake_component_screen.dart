@@ -4,14 +4,20 @@ import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
+import '../../core/theme/obsidian_colors.dart';
+import '../../core/theme/obsidian_typography.dart';
+import '../../core/widgets/studio_feedback.dart';
+import '../../core/widgets/studio_selectors.dart';
 import '../../models/hardware_component.dart';
 import '../../providers/catalogue_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/inventory_provider.dart';
+import '../../providers/workbench_provider.dart';
 import '../../services/spec_dictionary_service.dart';
 import '../../widgets/catalogue_picker_sheet.dart';
 import '../../widgets/glass_background.dart';
 import '../../widgets/glass_card.dart';
+import '../../widgets/rack_management_sheet.dart';
 import '../../widgets/spec_picker_sheet.dart';
 import '../../widgets/spec_value_editor.dart';
 
@@ -44,6 +50,7 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
   late final TextEditingController _tagsController;
 
   ComponentCategory _selectedCategory = ComponentCategory.microcontrollers;
+  String? _selectedRackId;
   int _totalQuantity = 10;
   bool _isProcurementTracked = false;
   final List<MapEntry<TextEditingController, TextEditingController>> _specControllers = [];
@@ -85,6 +92,7 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
         _skuController.text = comp.sku;
         _subtitleController.text = comp.subtitle;
         _selectedCategory = comp.category;
+        _selectedRackId = comp.effectiveRackId;
         _totalQuantity = comp.totalQuantity;
         _locationController.text = comp.physicalLocation;
         _lowStockController.text = comp.lowStockThreshold.toString();
@@ -124,28 +132,29 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
           .toList();
 
       if (existing.isNotEmpty) {
-        final action = await showDialog<String>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Already in Vault'),
-            content: Text(
-              '"${existing.first.name}" already exists at ${existing.first.physicalLocation} (${existing.first.availableQuantity}/${existing.first.totalQuantity} avail). What would you like to do?',
-            ),
-            actions: [
-              OutlinedButton(
-                onPressed: () => Navigator.pop(ctx, 'restock'),
-                child: const Text('Open Existing'),
-              ),
-              ElevatedButton(
-                onPressed: () => Navigator.pop(ctx, 'new_bin'),
-                child: const Text('Add in Another Bin'),
-              ),
-            ],
-          ),
-        );
+        final action = await _showDuplicateSheet(existing.first, 'Exact catalogue match');
         if (!mounted) return;
-        if (action == 'restock') {
+        if (action == 'open') {
           context.pushReplacement('/component/${existing.first.id}');
+          return;
+        }
+        if (action == 'restock') {
+          await inventory.restockComponent(
+            existing.first.id,
+            _totalQuantity,
+            note: 'Added from duplicate check during intake',
+          );
+          if (mounted) {
+            StudioFeedback.success(
+              context,
+              'Added $_totalQuantity unit(s) to ${existing.first.name}.',
+            );
+            context.pushReplacement('/component/${existing.first.id}');
+          }
+          return;
+        }
+        if (action == 'edit') {
+          context.pushReplacement('/component/${existing.first.id}/edit');
           return;
         }
         if (action == null) return;
@@ -302,13 +311,220 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
     super.dispose();
   }
 
+  Future<String?> _showDuplicateSheet(
+    HardwareComponent existing,
+    String reason,
+  ) {
+    return showModalBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        decoration: const BoxDecoration(
+          color: ObsidianColors.surfacePrimary,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+          border: Border(
+            top: BorderSide(color: ObsidianColors.outline),
+            left: BorderSide(color: ObsidianColors.outline),
+            right: BorderSide(color: ObsidianColors.outline),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: ObsidianColors.outlineStrong,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: ObsidianColors.amberTint,
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: const Icon(
+                        Icons.copy_all_rounded,
+                        size: 19,
+                        color: ObsidianColors.amber,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Possible Duplicate Found',
+                            style: ObsidianTypography.sans(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            reason,
+                            style: ObsidianTypography.mono(
+                              fontSize: 11,
+                              color: ObsidianColors.amber,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(13),
+                  decoration: BoxDecoration(
+                    color: ObsidianColors.surfaceSecondary,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: ObsidianColors.outlineSubtle),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        existing.name,
+                        style: ObsidianTypography.sans(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${existing.sku} · ${existing.physicalLocation}',
+                        style: ObsidianTypography.mono(
+                          fontSize: 11.5,
+                          color: ObsidianColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${existing.availableQuantity} of ${existing.totalQuantity} available · ${existing.category.label}',
+                        style: ObsidianTypography.mono(
+                          fontSize: 11.5,
+                          color: ObsidianColors.sage,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                ElevatedButton.icon(
+                  onPressed: () => Navigator.pop(ctx, 'restock'),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: Text('Add $_totalQuantity Unit(s) to Existing'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.pop(ctx, 'open'),
+                  icon: const Icon(Icons.visibility_outlined, size: 17),
+                  label: const Text('View Existing Component'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.pop(ctx, 'edit'),
+                  icon: const Icon(Icons.edit_outlined, size: 17),
+                  label: const Text('Edit Existing Specifications'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.pop(ctx, 'variant'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: ObsidianColors.sand,
+                    side: const BorderSide(color: ObsidianColors.sandBorder),
+                  ),
+                  icon: const Icon(Icons.alt_route_rounded, size: 17),
+                  label: const Text('Create Separate Bin / Variant'),
+                ),
+                const SizedBox(height: 6),
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancel'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _saveComponent() async {
+    if (_isSaving) return;
     if (!_formKey.currentState!.validate()) return;
+
+    final inventory = context.read<InventoryProvider>();
+    final workbench = context.read<WorkbenchProvider>();
+    final name = _nameController.text.trim();
+    final sku = _skuController.text.trim();
+    final loc = _locationController.text.trim();
+
+    // Pre-commit duplicate detection (never auto-merges!)
+    if (widget.editComponentId == null) {
+      final dupes = inventory.findDuplicateCandidates(
+        name: name,
+        sku: sku,
+        category: _selectedCategory,
+        physicalLocation: loc,
+      );
+      if (dupes.isNotEmpty) {
+        final top = dupes.first;
+        final choice = await _showDuplicateSheet(top.component, top.reason);
+        if (!mounted || choice == null) return;
+        if (choice == 'open') {
+          context.pushReplacement('/component/${top.component.id}');
+          return;
+        }
+        if (choice == 'edit') {
+          context.pushReplacement('/component/${top.component.id}/edit');
+          return;
+        }
+        if (choice == 'restock') {
+          await inventory.restockComponent(
+            top.component.id,
+            _totalQuantity,
+            note: 'Added from duplicate prevention prompt',
+          );
+          if (mounted) {
+            StudioFeedback.success(
+              context,
+              'Added $_totalQuantity unit(s) to ${top.component.name}.',
+            );
+            context.pushReplacement('/component/${top.component.id}');
+          }
+          return;
+        }
+        // 'variant': ensure SKU stays unique before creating
+        if (sku.toLowerCase() == top.component.sku.toLowerCase()) {
+          _generateSku();
+          StudioFeedback.warning(
+            context,
+            'Assigned a unique SKU (${_skuController.text}) for the new variant. Review and save again.',
+          );
+          return;
+        }
+      }
+    }
 
     setState(() => _isSaving = true);
     try {
-      final inventory = context.read<InventoryProvider>();
-
       final Map<String, String> specs = {};
       for (final pair in _specControllers) {
         final k = pair.key.text.trim();
@@ -327,6 +543,18 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
       final lowThreshold = int.tryParse(_lowStockController.text.trim()) ?? 5;
       final unitPrice = double.tryParse(_unitPriceController.text.trim());
 
+      final explicitRackId = _selectedRackId?.trim().isNotEmpty == true
+          ? _selectedRackId!.trim().toLowerCase()
+          : null;
+      if (explicitRackId != null && workbench.getRackById(explicitRackId) == null) {
+        final code = 'Rack ${explicitRackId.replaceFirst('rack-', '').toUpperCase()}';
+        await workbench.createRack(
+          rackId: explicitRackId,
+          code: code,
+          name: _selectedCategory.label,
+        );
+      }
+
       if (widget.editComponentId != null) {
         final existing = inventory.getComponentById(widget.editComponentId!);
         if (existing != null) {
@@ -338,6 +566,7 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
             totalQuantity: _totalQuantity,
             lowStockThreshold: lowThreshold,
             physicalLocation: _locationController.text.trim(),
+            rackId: explicitRackId,
             isProcurementTracked: _isProcurementTracked,
             vendor: _isProcurementTracked ? _vendorController.text.trim() : null,
             unitPrice: _isProcurementTracked ? unitPrice : null,
@@ -363,6 +592,7 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
           inUseQuantity: 0,
           lowStockThreshold: lowThreshold,
           physicalLocation: _locationController.text.trim(),
+          rackId: explicitRackId,
           assetId: _selectedAssetId,
           isProcurementTracked: _isProcurementTracked,
           vendor: _isProcurementTracked ? _vendorController.text.trim() : null,
@@ -391,23 +621,18 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
 
       if (mounted) {
         context.pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              widget.editComponentId != null
-                  ? 'Updated ${_nameController.text}.'
-                  : 'Saved ${_nameController.text} to EloRack.',
-            ),
-          ),
+        StudioFeedback.success(
+          context,
+          widget.editComponentId != null
+              ? 'Updated ${_nameController.text}.'
+              : 'Saved ${_nameController.text} to EloRack.',
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppColors.danger,
-            content: Text(e.toString().replaceAll('Exception: ', '')),
-          ),
+        StudioFeedback.error(
+          context,
+          e.toString().replaceAll('Exception: ', ''),
         );
       }
     } finally {
@@ -700,30 +925,25 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<ComponentCategory>(
-                      initialValue: _selectedCategory,
-                      decoration: const InputDecoration(
-                        labelText: 'Hardware Category',
-                      ),
-                      items: ComponentCategory.values.map((cat) {
-                        return DropdownMenuItem(
-                          value: cat,
-                          child: Row(
-                            children: [
-                              Icon(cat.icon, size: 17, color: cat.color),
-                              const SizedBox(width: 8),
-                              Text(cat.label),
-                            ],
-                          ),
-                        );
-                      }).toList(),
+                    StudioSelectField<ComponentCategory>(
+                      label: 'Hardware Category',
+                      sheetTitle: 'Hardware Category',
+                      sheetSubtitle: 'Determines icon, tags & recommended specs',
+                      value: _selectedCategory,
+                      options: ComponentCategory.values
+                          .map((cat) => StudioOption(
+                                value: cat,
+                                label: cat.label,
+                                badge: cat.shortLabel,
+                                icon: cat.icon,
+                                color: cat.color,
+                              ))
+                          .toList(),
                       onChanged: (cat) {
-                        if (cat != null) {
-                          setState(() {
-                            _selectedCategory = cat;
-                            if (!isEdit) _generateSku();
-                          });
-                        }
+                        setState(() {
+                          _selectedCategory = cat;
+                          if (!isEdit) _generateSku();
+                        });
                       },
                     ),
                     const SizedBox(height: 16),
@@ -799,6 +1019,50 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                     const Divider(height: 1),
                     const SizedBox(height: 16),
 
+                    Builder(builder: (ctx) {
+                      final wb = ctx.watch<WorkbenchProvider>();
+                      final inv = ctx.watch<InventoryProvider>();
+                      final allRacks = wb.resolveRacksForComponents(inv.components)
+                        ..sort((a, b) => a.code.compareTo(b.code));
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: StudioSelectField<String>(
+                          label: 'Storage Rack',
+                          sheetTitle: 'Assign Storage Rack',
+                          sheetSubtitle:
+                              'Physical rack placement is separate from hardware category',
+                          placeholder: 'Select rack (or auto from bin)',
+                          prefixIcon: Icons.view_in_ar_outlined,
+                          value: _selectedRackId,
+                          options: allRacks
+                              .map((r) => StudioOption(
+                                    value: r.rackId,
+                                    label: '${r.code} — ${r.name}',
+                                    icon: Icons.view_in_ar_outlined,
+                                    color: ObsidianColors.sand,
+                                  ))
+                              .toList(),
+                          onChanged: (rid) => setState(() => _selectedRackId = rid),
+                          footerActionLabel: 'Create New Rack',
+                          onFooterAction: () async {
+                            final created = await RackManagementSheet
+                                .showCreateOrEditDialog(context);
+                            if (created != null && mounted) {
+                              setState(() {
+                                _selectedRackId = created.rackId;
+                                final letter = created.code
+                                    .replaceFirst(RegExp(r'^rack\s*', caseSensitive: false), '')
+                                    .trim();
+                                if (letter.isNotEmpty &&
+                                    _locationController.text.startsWith('Bin A1')) {
+                                  _locationController.text = 'Bin ${letter}1 · S1';
+                                }
+                              });
+                            }
+                          },
+                        ),
+                      );
+                    }),
                     Row(
                       children: [
                         Expanded(
@@ -811,7 +1075,7 @@ class _IntakeComponentScreenState extends State<IntakeComponentScreen> {
                             ),
                             decoration: const InputDecoration(
                               labelText: 'Storage Bin / Shelf *',
-                              hintText: 'e.g. Bin A4 · S2',
+                              hintText: 'e.g. Bin E1 · S5',
                             ),
                             validator: (val) =>
                                 val == null || val.trim().isEmpty ? 'Required' : null,
